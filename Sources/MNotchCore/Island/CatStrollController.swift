@@ -26,7 +26,7 @@ struct CatStrollView: View {
         let whole = scene.position.rounded(.down)
         Canvas { context, size in
             _ = frame // Captured on purpose: SwiftUI redraws a canvas only when something in its closure changed.
-            CatCanvas.draw(puppet, in: context, size: size, shift: scene.position - whole)
+            CatCanvas.draw(puppet, in: context, size: size, shift: scene.position - whole, hasReflection: true)
         }
         .frame(width: size.width, height: size.height)
         .offset(x: whole - (size.width / 2).rounded(), y: scene.floor - size.height * CatCanvas.floor)
@@ -60,6 +60,7 @@ final class CatStrollController: NSObject {
     /// A walk asked for by hand while walks are off must not end at once.
     private var isPlanned = false
     private var isRunningHome = false
+    private var isCalm = false
     private var nextStroll = Date().addingTimeInterval(.random(in: CatStrollController.firstPause))
 
     private var puppet: CatPuppet { model.cat }
@@ -111,6 +112,7 @@ final class CatStrollController: NSObject {
         pettedFor = 0
         isPlanned = false
         isRunningHome = false
+        isCalm = false
         puppet.isGuided = true
         puppet.engine.setOutfit(Outfit.resolved(selection: preferences.outfit, date: Date(), calendar: .current), animated: false)
         puppet.engine.setState(.idle)
@@ -124,6 +126,7 @@ final class CatStrollController: NSObject {
         panel.alphaValue = 1
         panel.orderFrontRegardless()
         model.isCatOut = true
+        puppet.poof()
         let link = panel.contentView?.displayLink(target: self, selector: #selector(tick))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link?.add(to: .main, forMode: .common)
@@ -161,6 +164,7 @@ final class CatStrollController: NSObject {
         puppet.isGuided = false
         puppet.pet(false)
         puppet.setState(model.botState)
+        puppet.poof()
         model.isCatOut = false
         nextStroll = Date().addingTimeInterval(.random(in: Self.pause))
     }
@@ -214,6 +218,12 @@ final class CatStrollController: NSObject {
         puppet.update(radius: scene.radius, look: lookAtPointer(from: walk.position))
         scene.position = walk.position
         scene.redraw()
+        // Napping and sitting need half the frames.
+        let isNowCalm = !isRunningHome && (walk.act == .nap || walk.act == .sit)
+        if isNowCalm != isCalm {
+            isCalm = isNowCalm
+            link?.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: isCalm ? 30 : 60, preferred: isCalm ? 30 : 60)
+        }
     }
 
     private var isPointerOnCat: Bool {

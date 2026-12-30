@@ -940,8 +940,12 @@ final class BotEngine: ObservableObject {
         // Body path (superellipse for Mochi, morph to rect for upload)
         let bodyPath = mochiPath(rx: rx, ry: ry, morph: morph, R: R)
 
-        // Body fill
-        drawBody(ctx: &ctx, path: bodyPath, R: R, rx: rx, ry: ry)
+        // A cat's clean outline, under its fill so only the outer half shows.
+        if design.isCat && !cat.hasBody {
+            ctx.stroke(bodyPath, with: .color(cat.shades.contour), style: StrokeStyle(lineWidth: catOutline(radius: R) * 2, lineJoin: .round))
+        }
+        // Body fill. A whole cat's head is already there, in fur.
+        if !cat.hasBody { drawBody(ctx: &ctx, path: bodyPath, R: R, rx: rx, ry: ry) }
 
         // Blush only in reactions and for designs that rest with it, never just from the state tint
         let blushVal = max(blush, design.restingBlush) * (1 - morph)

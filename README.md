@@ -121,7 +121,7 @@ Ten characters of our own, each with its own shape and eye color: Pip the bean, 
 
 <p align="center"><img src="docs/media/characters.gif" width="720" alt="Six of the characters: Pip, Neko, Bun, Boo, Beep and Momo, blinking and moving"></p>
 
-**The cats are whole cats, and they go for walks.** A cat sits in the notch, types on a tiny laptop while Claude works, waves when Claude needs you, washes and naps. Every few minutes it leaves the notch for a slow stroll along the menu bar (only there, never over your windows) and comes back. It never blocks a click, stays out of full-screen apps, and goes home at once when Claude needs you. Rest the pointer on it to pet it. Try **Settings → Appearance → Take a walk**. To stop the walks, turn off **Goes for walks** there, or **Cat goes for walks** in the menu bar menu.
+**The cats are whole cats, and they go for walks.** A cat sits in the notch, types on a tiny laptop while Claude works, waves when Claude needs you, washes and naps. Every few minutes it leaves the notch for a slow stroll along the menu bar (only there, never over your windows): it toddles (leaving stardust where its paws land), sits, casts a little spell, washes, naps, stretches, hops round and comes back through a glowing magic circle. It never blocks a click, stays out of full-screen apps, and runs home at once when Claude needs you. Rest the pointer on it to pet it. Try **Settings → Appearance → Take a walk**. To stop the walks, turn off **Goes for walks** there, or **Cat goes for walks** in the menu bar menu.
 
 <p align="center"><img src="docs/media/cats.png" width="720" alt="The five cats walking, sitting, washing, napping and stretching"></p>
 

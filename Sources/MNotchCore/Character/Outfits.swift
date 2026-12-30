@@ -162,7 +162,13 @@ extension BotEngine {
     }
 
     /// The part of a ring facing the viewer, left to right.
-    private func frontArc(_ points: [P3]) -> [P3] { points.filter { $0.z >= 0 }.sorted { $0.x < $1.x } }
+    private func frontArc(_ points: [P3]) -> [P3] {
+        let around = points.dropLast()  // the last point is the first one again
+        guard let left = around.indices.min(by: { around[$0].x < around[$1].x }),
+              let right = around.indices.max(by: { around[$0].x < around[$1].x }) else { return [] }
+        let length = (right - left + around.count) % around.count
+        return (0...length).map { around[(left + $0) % around.count] }
+    }
 
     /// Everything above the front edge of a ring: what a cap covers.
     private func regionAbove(_ arc: [P3], head: MochiH) -> Path {

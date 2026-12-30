@@ -7,8 +7,10 @@ struct CatWalk {
     enum Goal: Equatable { case spot(CGFloat), home }
 
     /// Head radii per second: a slow kitten toddle.
-    static let topSpeed: CGFloat = 1.9
-    static let turnTime: TimeInterval = 0.45
+    static let topSpeed: CGFloat = 1.8
+    static let turnTime: TimeInterval = 0.78
+    /// Standing up after a sit, a wash or a nap before it sets off.
+    static let riseTime: TimeInterval = 0.45
 
     private(set) var position: CGFloat
     private(set) var act = CatAct.walk
@@ -29,7 +31,7 @@ struct CatWalk {
 
     /// A wash or a butterfly or both, then a nap and a good stretch.
     static func randomActs() -> [CatAct] {
-        ([[.wash], [.butterfly], [.butterfly, .wash], [.sit, .wash]].randomElement() ?? [.wash]) + [.nap, .stretch]
+        ([[.wash], [.butterfly, .spell], [.butterfly, .wash], [.sit, .spell, .wash]].randomElement() ?? [.wash]) + [.nap, .stretch]
     }
 
     mutating func step(_ passed: TimeInterval, home: CGFloat, radius: CGFloat) {
@@ -38,7 +40,12 @@ struct CatWalk {
             remaining -= passed
             speed = 0
             guard remaining <= 0 else { return }
-            if pending.isEmpty { act = .walk } else { start(pending.removeFirst()) }
+            if pending.isEmpty {
+                remaining = act == .walk ? 0 : Self.riseTime
+                act = .walk
+            } else {
+                start(pending.removeFirst())
+            }
             return
         }
         let destination: CGFloat = switch leg.goal {

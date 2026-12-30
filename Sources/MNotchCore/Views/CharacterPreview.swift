@@ -27,10 +27,11 @@ struct CharacterPreview: View {
                     puppet.engine.wear(design, color: color)
                     puppet.engine.setOutfit(worn)
                     var cat = context
-                    let radius = size.height / 3.35
-                    cat.translateBy(x: size.width / 2, y: size.height - radius * 0.3)
+                    // A cat is about 3.4 head radii tall and 4.8 long, tail to nose.
+                    let radius = min(size.height / 3.9, size.width / 4.7)
+                    cat.translateBy(x: size.width / 2 + radius * 0.25, y: size.height - radius * 0.3)
                     puppet.update(radius: radius, look: look)
-                    puppet.draw(cat, radius: radius)
+                    puppet.draw(cat, radius: radius, hasReflection: true)
                     return
                 }
                 let now = timeline.date.timeIntervalSinceReferenceDate

@@ -70,15 +70,29 @@ struct CatLife {
     var hasBody = false
     /// Goes up by one for every jump the engine asks the body for.
     var jumps = 0
+    var shades = CatShades()
+    /// The coat for `CatFurShader`, in its order. Alpha 0 means the part has no color of its own.
+    var furColors: [SIMD4<Float>] = []
+    var shadesKey = ""
+    /// 0 for a cat only a few pixels tall, 1 for a big one: how much fine detail is worth drawing.
+    var detail: CGFloat = 1
+    var pixelScale: CGFloat = 2
 }
 
 extension BotEngine {
     /// Puts on a design and its colors: a cat's own coat, or the color chosen in Settings.
     func wear(_ newDesign: CharacterDesign, color: Preferences.CharacterColor) {
-        design = newDesign
         let gradient = newDesign.ownCoat ?? color.gradientHex
+        let key = "\(newDesign.rawValue)\(gradient.top)\(gradient.bottom)"
+        guard key != cat.shadesKey else { return }
+        cat.shadesKey = key
+        design = newDesign
         bodyTop = Color(hex: gradient.top)
         bodyBottom = Color(hex: gradient.bottom)
+        cat.shades = CatShades(top: bodyTop, bottom: bodyBottom)
+        let coat = design.coat
+        cat.furColors = [bodyTop, bodyBottom, coat.marking, coat.secondMarking, coat.muzzle, coat.leftEar, coat.rightEar, coat.sock,
+                         coat.tail, coat.tailTip, coat.collar].map { $0?.linear ?? .zero }
     }
 
     var pawColor: Color { design.coat.sock ?? bodyTop }
@@ -225,12 +239,19 @@ extension BotEngine {
     /// Round on top, widest at the cheeks: a kitten's head.
     func catHeadPath(rx: CGFloat, ry: CGFloat) -> Path {
         let exponent = 2 / design.bodyExponent
-        return fluffyPath(locks: 28, reach: ry, sway: 1) { angle in
+        var points: [CGPoint] = []
+        for step in 0..<96 {
+            let angle = CGFloat(step) / 96 * .pi * 2
             let height = signedPower(sin(angle), exponent)
             let cheek = 1 + 0.075 * exp(-pow((height - 0.34) / 0.3, 2)) - 0.035 * max(0, -height)
-            let point = CGPoint(x: rx * signedPower(cos(angle), exponent) * cheek, y: ry * height)
-            // Short on the crown, a long ruff at the cheeks, medium under the chin.
-            return (point, 0.05 + 0.13 * exp(-pow((height - 0.5) / 0.36, 2)) + 0.03 * max(0, height))
+            points.append(CGPoint(x: rx * signedPower(cos(angle), exponent) * cheek, y: ry * height))
+        }
+        guard cat.detail > 0.2 else { return CatShape.path(points) }
+        let time = CGFloat(CACurrentMediaTime())
+        // Soft puffs all round, fullest at the cheeks, and they stir a little.
+        return CatShape.scalloped(points, length: ry * 0.36) { point in
+            let cheeks = exp(-pow((point.y / ry - 0.4) / 0.36, 2))
+            return ry * (0.35 + 0.65 * cat.detail) * (0.03 + 0.1 * cheeks) * (1 + 0.12 * sin(time * 1.9 + point.x / ry * 3))
         }
     }
 
@@ -306,29 +327,33 @@ extension BotEngine {
 
     // MARK: - Ears
 
-    func drawCatEars(_ context: inout GraphicsContext, head: MochiH) {
-        let radius = head.R
+    /// The ear on the side the cat looks at turns a little toward it, like a real one, and now and then one flicks.
+    func catEarLean(side: CGFloat, head: MochiH) -> CGFloat {
         let flickAge = CGFloat(CACurrentMediaTime() - cat.flickStart)
         let flick = flickAge < 0.34 ? sin(flickAge / 0.34 * .pi * 2) * 0.32 * (1 - flickAge / 0.34) : 0
+        return side * (0.3 + cat.earsBack * 0.5) - head.physDx * 0.3 + yaw * 0.12 + (side == cat.flickSide ? flick : 0)
+    }
+
+    func drawCatEars(_ context: inout GraphicsContext, head: MochiH) {
+        let radius = head.R
         for side: CGFloat in [-1, 1] {
             let root = mProj(head, (side * 0.56, 0.78, 0.12))
-            // The ear on the side the cat looks at turns a little toward it, like a real one.
-            let lean = side * (0.3 + cat.earsBack * 0.5) - head.physDx * 0.3 + yaw * 0.12 + (side == cat.flickSide ? flick : 0)
+            let lean = catEarLean(side: side, head: head)
             var ear = context
             ear.translateBy(x: root.x, y: root.y)
             ear.rotate(by: .radians(lean))
             ear.scaleBy(x: 1, y: 1 - max(0, cat.earsBack) * 0.22 - head.physDy * 0.12)
             let outer = catEarPath(radius: radius, scale: 1.14)
+            ear.stroke(outer, with: .color(cat.shades.contour), style: StrokeStyle(lineWidth: catOutline(radius: radius) * 2, lineJoin: .round))
             if let color = side < 0 ? design.coat.leftEar : design.coat.rightEar {
                 ear.fill(outer, with: .color(color))
             } else {
                 ear.fill(outer, with: bodyShading(from: -radius * 0.42, radius: radius))
             }
-            ear.stroke(outer, with: .color(.black.opacity(0.08)), lineWidth: 0.8)
             var inner = ear
             inner.translateBy(x: -side * radius * 0.015, y: radius * 0.06)
             inner.fill(catEarPath(radius: radius, scale: 0.66), with: .color(DesignPalette.innerEar.opacity(0.9)))
-            guard radius > 12 else { continue }
+            guard cat.detail > 0.5 else { continue }
             for strand: CGFloat in [-0.07, 0, 0.07] {
                 var tuft = Path()
                 tuft.move(to: CGPoint(x: -side * radius * 0.1 + strand * radius, y: radius * 0.14))
@@ -347,50 +372,77 @@ extension BotEngine {
         drawTail(context, from: base, length: head.R * 1.65, width: head.R * 0.23, drag: -head.physDx * 0.5)
     }
 
-    /// A chain of segments: each one follows the one before it a moment later, so a swish travels to the tip.
-    func drawTail(_ context: GraphicsContext, from base: CGPoint, length: CGFloat, width: CGFloat, drag: CGFloat = 0, floor: CGFloat = .infinity) {
+    /// The joints of the tail and the direction of each link. A swish travels to the tip.
+    func tailSpine(from base: CGPoint, length: CGFloat, segments: Int, drag: CGFloat, floor: CGFloat) -> (points: [CGPoint], angles: [CGFloat]) {
         let tail = cat.tail
-        let coat = design.coat
-        let segments = 18
-        var point = base
-        var shine = Path()
+        var points = [base]
+        var angles: [CGFloat] = []
         for segment in 0..<segments {
             let along = CGFloat(segment) / CGFloat(segments - 1)
             let angle = tail.start + tail.curl * along + tail.hook * max(0, along - 0.55) / 0.45
                 + (tail.sway * sin(cat.tailPhase - along * 2.6) + drag) * along
-            let next = CGPoint(x: point.x + cos(angle) * length / CGFloat(segments), y: min(floor, point.y + sin(angle) * length / CGFloat(segments)))
-            var piece = Path()
-            piece.move(to: point)
-            piece.addLine(to: next)
-            let isRing = coat.pattern == .tabby && segment % 5 >= 3
-            let isTip = along > 0.8
-            let color = isTip ? coat.tailTip : isRing ? coat.marking : coat.tail
-            let puff = 1 + (tail.puff - 1) * sin(min(1, along * 1.2) * .pi)
-            // A fox-like brush: thin at the root, full in the second half, a soft point at the end.
-            let thickness = width * puff * (0.8 + 0.62 * sin(pow(along, 1.25) * .pi * 0.86))
-            let shading = GraphicsContext.Shading.color(color ?? coat.tail ?? bodyBottom)
-            context.stroke(piece, with: shading, style: StrokeStyle(lineWidth: thickness, lineCap: .round))
-            if segment % 2 == 0 || along == 1 {
-                for side: CGFloat in along == 1 ? [-0.4, 0, 0.4] : [-1, 1] {
-                    let out = CGPoint(x: -sin(angle) * side, y: cos(angle) * side)
-                    let reach = thickness * (0.62 + 0.1 * sin(cat.tailPhase + along * 9 + side))
-                    var lock = Path()
-                    lock.move(to: CGPoint(x: point.x + out.x * thickness * 0.3 - cos(angle) * thickness * 0.35, y: point.y + out.y * thickness * 0.3 - sin(angle) * thickness * 0.35))
-                    let tip = CGPoint(x: point.x + out.x * reach + cos(angle) * thickness * 0.85, y: min(floor + thickness * 0.4, point.y + out.y * reach + sin(angle) * thickness * 0.85))
-                    lock.addQuadCurve(to: tip, control: CGPoint(x: point.x + out.x * thickness * 0.66, y: point.y + out.y * thickness * 0.66))
-                    lock.addLine(to: CGPoint(x: next.x - out.x * thickness * 0.1, y: next.y - out.y * thickness * 0.1))
-                    lock.closeSubpath()
-                    context.fill(lock, with: shading)
-                }
-            }
-            shine.move(to: CGPoint(x: point.x, y: point.y - width * 0.2))
-            shine.addLine(to: CGPoint(x: next.x, y: next.y - width * 0.2))
-            point = next
+            angles.append(angle)
+            let last = points[points.count - 1]
+            points.append(CGPoint(x: last.x + cos(angle) * length / CGFloat(segments), y: min(floor, last.y + sin(angle) * length / CGFloat(segments))))
         }
-        context.stroke(shine, with: .color(.white.opacity(0.22)), style: StrokeStyle(lineWidth: width * 0.22, lineCap: .round))
+        return (points, angles)
     }
 
-    // MARK: - Paws and mouth
+    /// A chain of segments: each one follows the one before it a moment later, so a swish travels to the tip.
+    func drawTail(_ context: GraphicsContext, from base: CGPoint, length: CGFloat, width: CGFloat, drag: CGFloat = 0, floor: CGFloat = .infinity) {
+        let tail = cat.tail
+        let coat = design.coat
+        let segments = 16
+        let (spine, angles) = tailSpine(from: base, length: length, segments: segments, drag: drag, floor: floor)
+        func thickness(_ index: Int) -> CGFloat {
+            let along = CGFloat(index) / CGFloat(segments)
+            return width * (1 + (tail.puff - 1) * sin(min(1, along * 1.2) * .pi)) * (0.82 + 0.3 * along)
+        }
+        var left: [CGPoint] = [], right: [CGPoint] = []
+        for index in 0...segments {
+            let direction = angles[min(index, segments - 1)]
+            let half = thickness(index) / 2
+            let normal = CGPoint(x: -sin(direction), y: cos(direction))
+            left.append(CGPoint(x: spine[index].x + normal.x * half, y: spine[index].y + normal.y * half))
+            right.append(CGPoint(x: spine[index].x - normal.x * half, y: spine[index].y - normal.y * half))
+        }
+        func ribbon(from first: Int) -> Path {
+            var path = Path()
+            path.move(to: left[first])
+            for index in (first + 1)...segments { path.addLine(to: left[index]) }
+            let direction = angles[segments - 1], half = thickness(segments) / 2
+            for step in 1..<8 {
+                let angle = direction + .pi / 2 - .pi * CGFloat(step) / 8
+                path.addLine(to: CGPoint(x: spine[segments].x + cos(angle) * half, y: spine[segments].y + sin(angle) * half))
+            }
+            for index in stride(from: segments, through: first, by: -1) { path.addLine(to: right[index]) }
+            path.closeSubpath()
+            return path
+        }
+        let shades = cat.shades
+        let full = ribbon(from: 0)
+        context.stroke(full, with: .color(shades.contour), style: StrokeStyle(lineWidth: max(width * 0.14, 0.85 / cat.pixelScale) * 2, lineJoin: .round))
+        context.fill(full, with: .color(coat.tail ?? bodyBottom))
+        var inside = context
+        inside.clip(to: full)
+        if coat.pattern == .tabby, let marking = coat.marking {
+            for index in [5, 8, 11] {
+                var band = Path()
+                band.move(to: left[index])
+                band.addLine(to: right[index])
+                inside.stroke(band, with: .color(marking), style: StrokeStyle(lineWidth: width * 0.36, lineCap: .butt))
+            }
+        }
+        if let tip = coat.tailTip { inside.fill(ribbon(from: Int(CGFloat(segments) * 0.78)), with: .color(tip)) }
+        let isLeftHigher = left.map(\.y).reduce(0, +) < right.map(\.y).reduce(0, +)
+        var shine = Path()
+        for index in 0...segments {
+            let edge = isLeftHigher ? left[index] : right[index]
+            let point = CGPoint(x: edge.x * 0.7 + spine[index].x * 0.3, y: edge.y * 0.7 + spine[index].y * 0.3)
+            if index == 0 { shine.move(to: point) } else { shine.addLine(to: point) }
+        }
+        inside.stroke(shine, with: .color(shades.light.opacity(0.5)), style: StrokeStyle(lineWidth: width * 0.2, lineCap: .round))
+    }
 
     /// Paws over the lower edge of the head: tapping keys while the agent works, or washing a cheek.
     func drawCatPaws(_ context: GraphicsContext, radius: CGFloat, rx: CGFloat, ry: CGFloat) {

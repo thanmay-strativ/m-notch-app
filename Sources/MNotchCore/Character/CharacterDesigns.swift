@@ -177,6 +177,8 @@ extension BotEngine {
     /// True while a roll should turn the whole character instead of rolling the eyes around a still body.
     var rollsRigidly: Bool { (outfit != .none && outfitPresence > 0.05) || design.hasHeadPart }
 
+    var showsHeadPart: Bool { design.hasHeadPart && !outfitCoversHead }
+
     private var outfitCoversHead: Bool {
         guard outfitPresence > 0.3 else { return false }
         return outfit.hidesHeadPart
@@ -267,7 +269,7 @@ extension BotEngine {
         if design.isCat {
             if !cat.hasBody { drawHeadTail(bodyContext, head: head) }
         }
-        guard design.hasHeadPart, !outfitCoversHead else { return }
+        guard showsHeadPart, !cat.hasBody else { return }
         switch design {
         case .pip: drawSprout(&bodyContext, head: head, time: time)
         case .neko, .mikan, .sumi, .miso, .hana: drawCatEars(&bodyContext, head: head)
@@ -428,7 +430,7 @@ extension BotEngine {
         switch design {
         case .beep: drawVisor(context, R: radius, rx: rx, ry: ry)
         case .momo where !outfitCoversHead: drawPleats(context, radius: radius)
-        case _ where design.isCat:
+        case _ where design.isCat && !cat.hasBody:
             drawCatMarkings(context, radius: radius, rx: rx, ry: ry)
             drawHeadFur(context, radius: radius)
             drawRimLight(context, shape: bodyPath, radius: radius, height: ry)
@@ -535,8 +537,8 @@ extension BotEngine {
     }
 
     private func drawNose(_ context: GraphicsContext, at point: CGPoint, squash: CGFloat, radius: CGFloat) {
-        let width = radius * (design.isCat ? 0.11 : 0.08) * squash
-        let height = radius * (design.isCat ? 0.07 : 0.055)
+        let width = radius * (design.isCat ? 0.17 : 0.08) * squash
+        let height = radius * (design.isCat ? 0.11 : 0.055)
         var nose = Path()
         if design.isCat {
             nose.move(to: CGPoint(x: point.x - width / 2, y: point.y - height / 2))
@@ -559,9 +561,11 @@ extension BotEngine {
                 let start = CGPoint(x: side * rx * 0.66 + turn, y: radius * (0.5 + slant * 0.05))
                 var whisker = Path()
                 whisker.move(to: start)
-                whisker.addLine(to: CGPoint(x: start.x + side * radius * 0.36, y: start.y + slant * radius * 0.08))
-                context.stroke(whisker, with: .color(design.eyeInk.opacity(0.5)),
-                               style: StrokeStyle(lineWidth: lineWidth * 0.8, lineCap: .round))
+                let end = CGPoint(x: start.x + side * radius * 0.52, y: start.y + radius * (slant * 0.07 + 0.06))
+                whisker.addQuadCurve(to: end, control: CGPoint(x: start.x + side * radius * 0.28, y: start.y + slant * radius * 0.08 - radius * 0.03))
+                // Light over the fur and dark past it, so it shows on any background.
+                context.stroke(whisker, with: .linearGradient(Gradient(colors: [.white.opacity(0.85), Color(hex: "#A99C96").opacity(0.9)]), startPoint: start, endPoint: end),
+                               style: StrokeStyle(lineWidth: lineWidth * 0.5, lineCap: .round))
             }
         }
     }

@@ -164,15 +164,15 @@ enum IslandLayout {
     }
 
     /// Where a cat stands: its feet on the lower edge of the small island, or beside the content of the open one.
-    /// `radius` is half its head; a whole cat is about three of them tall.
+    /// `radius` is half its head; a whole cat is about three and a third of them tall.
     static func catPlacement(mode: IslandStateMachine.State, islandSize: CGSize, notchHeight: CGFloat) -> (feet: CGPoint, radius: CGFloat) {
-        let small = min(10, notchHeight * 0.305)
+        let small = min(10, notchHeight * 0.28)
         switch mode {
-        case .hidden: return (CGPoint(x: islandSize.width / 2, y: notchHeight - 2), small)
-        case .compact: return (CGPoint(x: 40, y: notchHeight - 2), small)
+        case .hidden: return (CGPoint(x: islandSize.width / 2, y: notchHeight - 1.5), small)
+        case .compact: return (CGPoint(x: 40, y: notchHeight - 1.5), small)
         case .expanded:
             let bot = botPlacement(mode: mode, islandSize: islandSize, notchHeight: notchHeight, hasNotch: true)
-            return (CGPoint(x: bot.center.x + 2, y: bot.center.y + 32), 20)
+            return (CGPoint(x: bot.center.x + 2, y: bot.center.y + 31), 19)
         }
     }
 
