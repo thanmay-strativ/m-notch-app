@@ -116,4 +116,19 @@ struct CatWalkTests {
         let lowestRow = (0..<80).last { row in (0..<124).contains { coverage($0, row) > 128 } }
         #expect(try abs(#require(lowestRow) - 74) <= 3, "the paws touch the floor")
     }
+
+    @MainActor @Test func aRestingCatNeedsFewerFramesUntilItMoves() {
+        let puppet = CatPuppet()
+        puppet.isGuided = true
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { puppet.update(radius: 10, look: .zero, advancing: 1.0 / 60) } }
+        puppet.engine.nextBlink = .infinity
+        pass(2)
+        #expect(puppet.restingFrameRate == 15)
+        puppet.hop(3)
+        #expect(puppet.restingFrameRate == nil, "a hop is drawn with every frame")
+        puppet.engine.tweens = [:]
+        puppet.begin(.walk)
+        pass(2)
+        #expect(puppet.restingFrameRate == nil, "so is a walk")
+    }
 }

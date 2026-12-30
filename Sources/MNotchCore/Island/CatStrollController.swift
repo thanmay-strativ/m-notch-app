@@ -60,7 +60,7 @@ final class CatStrollController: NSObject {
     /// A walk asked for by hand while walks are off must not end at once.
     private var isPlanned = false
     private var isRunningHome = false
-    private var isCalm = false
+    private var restingFrameRate: Double?
     private var nextStroll = Date().addingTimeInterval(.random(in: CatStrollController.firstPause))
 
     private var puppet: CatPuppet { model.cat }
@@ -112,7 +112,7 @@ final class CatStrollController: NSObject {
         pettedFor = 0
         isPlanned = false
         isRunningHome = false
-        isCalm = false
+        restingFrameRate = nil
         puppet.isGuided = true
         puppet.engine.setOutfit(Outfit.resolved(selection: preferences.outfit, date: Date(), calendar: .current), animated: false)
         puppet.engine.setState(.idle)
@@ -188,7 +188,7 @@ final class CatStrollController: NSObject {
 
     @objc private func tick() {
         let now = CACurrentMediaTime()
-        let passed = min(0.05, max(0.001, now - lastTick))
+        let passed = min(0.15, max(0.001, now - lastTick))
         lastTick = now
         advance(passed)
     }
@@ -218,11 +218,11 @@ final class CatStrollController: NSObject {
         puppet.update(radius: scene.radius, look: lookAtPointer(from: walk.position))
         scene.position = walk.position
         scene.redraw()
-        // Napping and sitting need half the frames.
-        let isNowCalm = !isRunningHome && (walk.act == .nap || walk.act == .sit)
-        if isNowCalm != isCalm {
-            isCalm = isNowCalm
-            link?.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: isCalm ? 30 : 60, preferred: isCalm ? 30 : 60)
+        // Napping and sitting need fewer frames.
+        if puppet.restingFrameRate != restingFrameRate {
+            restingFrameRate = puppet.restingFrameRate
+            let frameRate = Float(restingFrameRate ?? 60)
+            link?.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, frameRate), maximum: frameRate, preferred: frameRate)
         }
     }
 

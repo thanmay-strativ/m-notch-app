@@ -115,11 +115,29 @@ final class CatPuppet: ObservableObject {
 
     // MARK: - Every frame
 
+    /// Frames per second that are enough for a small cat that only breathes, or nil while it moves and needs them all.
+    /// A blink, a trick, a hop, a turn, a raised paw or a pat all count as moving.
+    var restingFrameRate: Double? {
+        guard actTime > 1, engine.tweens.isEmpty, !isPetted, lift == 0, turnAge < 0, raisedPaw == nil, gait < 0.05, magic == 0 else { return nil }
+        switch act {
+        case .nap: return 10
+        case .sit, .type: return 15
+        default: return nil
+        }
+    }
+
     /// `look` is where the pointer is from the cat, -1 to 1 each way.
-    func update(radius: CGFloat, look: CGPoint, advancing fixedStep: TimeInterval? = nil) {
+    func update(radius: CGFloat, look: CGPoint) {
         let now = CACurrentMediaTime()
-        let passed = fixedStep ?? min(0.05, max(0.001, now - lastFrame))
+        let passed = min(0.15, max(0.001, now - lastFrame))
         lastFrame = now
+        // The springs need short steps, so a resting cat with few frames takes several per frame.
+        let steps = (passed / 0.05).rounded(.up)
+        for _ in 0..<Int(steps) { update(radius: radius, look: look, advancing: passed / steps) }
+    }
+
+    func update(radius: CGFloat, look: CGPoint, advancing passed: TimeInterval) {
+        let now = CACurrentMediaTime()
         clock += passed
         actTime += passed
         self.radius = radius
@@ -589,10 +607,12 @@ struct CatIslandView: View {
     let model: IslandModel
     let preferences: Preferences
     let puppet: CatPuppet
+    @State private var restingFrameRate: Double?
 
     var body: some View {
         // The small island is a few pixels wide: half the frames are enough there.
-        TimelineView(.animation(minimumInterval: model.mode == .compact ? 1.0 / 30 : 1.0 / 60, paused: model.mode == .hidden || model.isCatOut)) { timeline in
+        let frameRate = (restingFrameRate ?? 30) * (model.mode == .compact ? 1 : 2)
+        TimelineView(.animation(minimumInterval: 1 / frameRate, paused: model.mode == .hidden || model.isCatOut)) { timeline in
             Canvas { context, size in
                 // On a walk the strip moves the puppet. A paused timeline still redraws when the pointer moves.
                 guard !model.isCatOut else { return }
@@ -603,6 +623,8 @@ struct CatIslandView: View {
                 puppet.update(radius: size.height / CatCanvas.heightInRadii, look: model.look)
                 // The small island ends right under the paws, so a reflection would land on the wallpaper.
                 CatCanvas.draw(puppet, in: context, size: size, hasReflection: model.mode == .expanded)
+                // State must not change while SwiftUI draws, so right after.
+                if puppet.restingFrameRate != restingFrameRate { Task { restingFrameRate = puppet.restingFrameRate } }
             }
         }
         .onChange(of: model.botState) { _, newState in puppet.setState(newState) }
