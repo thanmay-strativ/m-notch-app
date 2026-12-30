@@ -46,7 +46,7 @@ public struct AskQuestion: Equatable, Sendable {
         var answers: [String: JSONValue] = [:]
         for (index, item) in questions.enumerated() where index < selections.count && !selections[index].isEmpty {
             answers[item.question] = item.multiSelect
-                ? .array(selections[index].map { .string($0) })
+                ? .string(selections[index].joined(separator: ", "))
                 : .string(selections[index][0])
         }
         return answers

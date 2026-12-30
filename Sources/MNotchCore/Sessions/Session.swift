@@ -32,6 +32,8 @@ public struct Session: Identifiable, Equatable, Sendable {
     public var contextUsed: Int?
     public var contextWindow: Int?
     var hasStatusLineStats = false
+    var reportedWindow: Int?
+    var runningAgentCount = 0
     var contextCheckedAt: Date?
     var waitingNudged = false
 

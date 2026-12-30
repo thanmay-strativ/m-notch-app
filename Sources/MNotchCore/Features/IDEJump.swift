@@ -64,7 +64,7 @@ enum IDEJump {
             return
         }
         switch session.host {
-        case .pycharm:
+        case .pycharm, .jetbrains:
             run("/usr/bin/open", ["-na", appURL.path, "--args", "--line", String(line), path])
         case .vscode:
             run(appURL.appendingPathComponent("Contents/Resources/app/bin/code").path, ["-g", "\(path):\(line)"])

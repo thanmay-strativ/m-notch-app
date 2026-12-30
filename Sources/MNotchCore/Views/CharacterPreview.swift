@@ -13,6 +13,7 @@ struct CharacterPreview: View {
     var interactive = false
     var framesPerSecond: Double = 60
     @StateObject private var engine = BotEngine()
+    @StateObject private var puppet = CatPuppet()
     @State private var look = CGPoint.zero
 
     private var height: CGFloat { width * (1 + headroom) }
@@ -21,14 +22,23 @@ struct CharacterPreview: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / framesPerSecond)) { timeline in
             Canvas { context, size in
+                let worn = Outfit.resolved(selection: outfit, date: timeline.date, calendar: .current)
+                if design.isCat {
+                    puppet.engine.wear(design, color: color)
+                    puppet.engine.setOutfit(worn)
+                    var cat = context
+                    let radius = size.height / 3.35
+                    cat.translateBy(x: size.width / 2, y: size.height - radius * 0.3)
+                    puppet.update(radius: radius, look: look)
+                    puppet.draw(cat, radius: radius)
+                    return
+                }
                 let now = timeline.date.timeIntervalSinceReferenceDate
-                engine.design = design
-                engine.bodyTop = Color(hex: color.gradientHex.top)
-                engine.bodyBottom = Color(hex: color.gradientHex.bottom)
+                engine.wear(design, color: color)
                 engine.particleOverhang = size.height - size.width
                 engine.lookX = look.x
                 engine.lookY = look.y
-                engine.setOutfit(Outfit.resolved(selection: outfit, date: timeline.date, calendar: .current))
+                engine.setOutfit(worn)
                 engine.update(dt: min(0.05, now - engine.lastTime))
                 engine.render(context: context, size: size)
             }
@@ -44,7 +54,7 @@ struct CharacterPreview: View {
                 look = .zero
             }
         }
-        .onTapGesture { engine.reactToClick() }
+        .onTapGesture { (design.isCat ? puppet.engine : engine).reactToClick() }
         .allowsHitTesting(interactive)
         .onAppear { engine.setState(.idle, force: true) }
     }

@@ -53,6 +53,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         awakeItem.state = coordinator.preferences.keepAwake ? .on : .off
         menu.addItem(awakeItem)
+        if coordinator.preferences.character.isCat && coordinator.preferences.showCharacter {
+            let walksItem = action("Cat goes for walks") { [weak self] in self?.coordinator.preferences.catStrolls.toggle() }
+            walksItem.state = coordinator.preferences.catStrolls ? .on : .off
+            menu.addItem(walksItem)
+        }
         menu.addItem(.separator())
         menu.addItem(action("Settings…") { [weak self] in self?.coordinator.openSettingsWindow() })
         if case .available(let update) = coordinator.status.updateState {

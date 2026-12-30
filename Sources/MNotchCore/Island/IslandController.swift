@@ -21,6 +21,8 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class IslandController {
     static let fastPoll: TimeInterval = 1.0 / 60.0
+    /// Small island, pointer far away: enough for the eyes to follow the pointer.
+    static let compactPoll: TimeInterval = 1.0 / 30.0
     static let idlePoll: TimeInterval = 1.0 / 8.0
     static let celebrateDuration: TimeInterval = 5.2
     static let finishedOpenDuration: TimeInterval = 5
@@ -36,6 +38,7 @@ final class IslandController {
     private let actions: IslandActions
     private let hotKeys = HotKeys()
     private let machine = IslandStateMachine()
+    private let catStroll: CatStrollController
     private let logger = Logger(subsystem: "local.mnotch", category: "island")
     private let panel: IslandPanel
     private var pollTimer: Timer?
@@ -57,6 +60,7 @@ final class IslandController {
         self.status = status
         self.actions = IslandActions(store: store, model: model, preferences: preferences)
         self.appliedDisplayChoice = preferences.displayChoice
+        catStroll = CatStrollController(model: model, preferences: preferences)
         let panelSize = IslandLayout.panelSize
         panel = IslandPanel(contentRect: NSRect(origin: .zero, size: panelSize),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -67,6 +71,10 @@ final class IslandController {
         wireNowPlaying()
         wireHotKeys()
         installMouseMonitors()
+        status.walkCat = { [weak self] in
+            guard let self else { return }
+            self.catStroll.start(on: self.currentScreen)
+        }
         relocate(to: appliedDisplayChoice.targetScreen())
         panel.orderFrontRegardless()
         startPolling(interval: Self.fastPoll)
@@ -74,6 +82,7 @@ final class IslandController {
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.catStroll.comeHome(isInstant: true)
                 self.relocate(to: self.appliedDisplayChoice.targetScreen())
             }
         }
@@ -322,8 +331,11 @@ final class IslandController {
         updateLook(mouse: mouse)
         updateBotHover(local: local)
         refreshDerivedState()
+        catStroll.check(isIslandFree: model.mode != .expanded && store.pending.isEmpty, screen: currentScreen)
         let nearIsland = panelFrame.insetBy(dx: -120, dy: -120).contains(mouse)
-        let wanted = model.mode != .hidden || nearIsland ? Self.fastPoll : Self.idlePoll
+        let wanted = if model.mode == .expanded || nearIsland { Self.fastPoll } else {
+            model.mode == .compact ? Self.compactPoll : Self.idlePoll
+        }
         if wanted != pollInterval { startPolling(interval: wanted) }
     }
 
@@ -342,14 +354,18 @@ final class IslandController {
                 placement.diameter)
     }
 
+    private func botCenterOnScreen() -> CGPoint {
+        let (center, _) = botCenterInPanel()
+        return CGPoint(x: panel.frame.minX + center.x, y: panel.frame.minY + center.y)
+    }
+
     private func isBotHit(_ pointInPanel: CGPoint) -> Bool {
         let (center, diameter) = botCenterInPanel()
         return hypot(pointInPanel.x - center.x, pointInPanel.y - center.y) < diameter * 0.6
     }
 
     private func updateLook(mouse: NSPoint) {
-        let (center, _) = botCenterInPanel()
-        let botOnScreen = CGPoint(x: panel.frame.minX + center.x, y: panel.frame.minY + center.y)
+        let botOnScreen = botCenterOnScreen()
         let origin = IslandLayout.lookOrigin(mode: model.mode, botOnScreen: botOnScreen,
                                              screenFrame: currentScreen?.frame ?? panel.frame)
         model.look = CGPoint(x: tanh((mouse.x - origin.x) / 260), y: tanh((mouse.y - origin.y) / 200))

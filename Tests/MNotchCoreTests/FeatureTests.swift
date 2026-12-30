@@ -78,6 +78,12 @@ struct ContextMeterTests {
         #expect(ContextMeter.reading(fromTail: tail)?.percent == 30)
     }
 
+    @Test(arguments: [("claude-opus-5-6", 1_000_000), ("claude-haiku-5-5", 1_000_000), ("claude-sonnet-5", 1_000_000), ("claude-sonnet-4-6", 1_000_000),
+                      ("claude-haiku-4-5-20251001", 200_000), ("claude-3-5-haiku-20241022", 200_000), ("gpt-6", 200_000)])
+    func windowFollowsTheModel(modelId: String, window: Int) {
+        #expect(ContextMeter.window(forModel: modelId) == window)
+    }
+
     @Test func returnsNilWithoutUsage() {
         #expect(ContextMeter.reading(fromTail: "not json\n{\"type\":\"user\"}") == nil)
     }
@@ -90,6 +96,21 @@ struct ProjectRootTests {
                                                home: "/Users/me", exists: { existing.contains($0) })
         #expect(host == .pycharm)
         #expect(root == ProjectRoot.Result(path: "/Users/me/work/app", marker: ".idea"))
+    }
+
+    @Test func lockFilesTellGoLandFromPyCharm() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("m_notch-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let locks = ["1": #"{"pid":1,"ideName":"GoLand","workspaceFolders":["/work/api"]}"#,
+                     "2": #"{"pid":1,"ideName":"PyCharm Professional","workspaceFolders":["/work"]}"#,
+                     "3": #"{"pid":2,"ideName":"WebStorm","workspaceFolders":["/work/api/web"]}"#]
+        for (port, lock) in locks { try lock.write(to: folder.appendingPathComponent(port + ".lock"), atomically: true, encoding: .utf8) }
+        func bundleId(_ cwd: String) -> String? { IDELock.bundleId(cwd: cwd, lockFolder: folder.path, isRunning: { $0 == 1 }) }
+        #expect(bundleId("/work/api/web") == "com.jetbrains.goland")
+        #expect(bundleId("/work/apiary") == "com.jetbrains.pycharm")
+        #expect(bundleId("/elsewhere") == nil)
+        let goland = HostApp.detect(hints: HostHints(bundleId: "com.jetbrains.goland", emulator: "JetBrains-JediTerm"), rootMarker: nil)
+        #expect(goland.displayName == "GoLand")
     }
 
     @Test func unknownHostIsGuessedFromTheProjectFolderButNeverFromHome() {

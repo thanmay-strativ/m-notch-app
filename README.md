@@ -32,11 +32,11 @@ You run Claude Code in a PyCharm or VS Code terminal. Normally, when Claude need
 With m_notch, the notch grows into an island that shows the question right away. You click **Allow** (or press **⌥⌘Y**) and go back to what you were doing.
 
 - 👀 **See every session:** which project, what it is doing, how much context it has used.
-- ✅ **Answer from the notch:** permissions, questions and plans, with Touch ID for risky commands.
+- ✅ **Answer from the notch:** permissions, questions and plans, with risky commands marked in red.
 - 📅 **Calendar:** today's meetings with a Join button.
 - 🎵 **Now playing:** Music, Spotify or YouTube in Chrome, with play, pause and seek.
 - ⏱ **Terminal commands:** a check or a cross when a long command (tests, builds) finishes.
-- 🐾 **A small buddy:** six characters that react to what Claude is doing.
+- 🐾 **A small buddy:** ten characters that react to what Claude is doing. The cats even go for walks.
 
 ## Install
 
@@ -54,7 +54,7 @@ It downloads the latest version, checks its SHA-256 fingerprint, puts **m_notch*
 
 **That's it.** Start Claude Code in a PyCharm or VS Code terminal and watch the notch.
 
-**Example:** Claude wants to run `rm -rf build`. The island opens with a red card that says "risky: rm -rf". You click **Allow**, confirm with Touch ID, and Claude carries on.
+**Example:** Claude wants to run `rm -rf build`. The island opens with a red card that says "risky: rm -rf". You click **Allow** and Claude carries on.
 
 > If m_notch is not running, Claude is never blocked: the hook fails quietly and Claude asks in the terminal as usual.
 
@@ -87,7 +87,7 @@ Hover the notch to peek, click to open. Each row shows the project, what Claude 
 
 ### Answer without switching windows
 
-Permission requests, Claude's multiple-choice questions and plans (Approve plan, Keep planning) show as cards. A question you don't want to answer has Skip: Claude carries on with its own judgment. Risky commands (`rm -rf`, `sudo`, `git push --force`, writes to `.env` or outside the project) turn the card red and ask for Touch ID.
+Permission requests, Claude's multiple-choice questions and plans (Approve plan, Keep planning) show as cards. A question you don't want to answer has Skip: Claude carries on with its own judgment. Risky commands (`rm -rf`, `sudo`, `git push --force`, writes to `.env` or outside the project) turn the card red and can only be allowed one at a time (no Always).
 
 <p align="center"><img src="docs/media/island-permission.png" width="720" alt="A permission card asking to run a command, with Allow, Always and Deny buttons"></p>
 
@@ -117,9 +117,13 @@ Install the zsh hook in **Settings → Extras**. When a command that ran 30 seco
 
 ### Pick your buddy
 
-Six characters of our own, each with its own shape and eye color: Pip the bean, Neko the cat, Bun the bunny, Boo the ghost, Beep the robot and Momo the steamed bun. Each one looks at your pointer, thinks while Claude works, bounces when it needs you and celebrates when it is done. Click it for a random trick (three quick clicks make it dizzy). Choose one, its color and an outfit in **Settings → Appearance**.
+Ten characters of our own, each with its own shape and eye color: Pip the bean, Neko the cat, Bun the bunny, Boo the ghost, Beep the robot, Momo the steamed bun, and four more cats with their own fur: Mikan the ginger tabby, Sumi the tuxedo cat, Miso the siamese kitten and Hana the calico. Each one looks at your pointer, thinks while Claude works, bounces when it needs you and celebrates when it is done. Click it for a random trick (three quick clicks make it dizzy). Choose one, its color and an outfit in **Settings → Appearance**.
 
-<p align="center"><img src="docs/media/characters.gif" width="720" alt="The six characters: Pip, Neko, Bun, Boo, Beep and Momo, blinking and moving"></p>
+<p align="center"><img src="docs/media/characters.gif" width="720" alt="Six of the characters: Pip, Neko, Bun, Boo, Beep and Momo, blinking and moving"></p>
+
+**The cats are whole cats, and they go for walks.** A cat sits in the notch, types on a tiny laptop while Claude works, waves when Claude needs you, washes and naps. Every few minutes it leaves the notch for a slow stroll along the menu bar (only there, never over your windows) and comes back. It never blocks a click, stays out of full-screen apps, and goes home at once when Claude needs you. Rest the pointer on it to pet it. Try **Settings → Appearance → Take a walk**. To stop the walks, turn off **Goes for walks** there, or **Cat goes for walks** in the menu bar menu.
+
+<p align="center"><img src="docs/media/cats.png" width="720" alt="The five cats walking, sitting, washing, napping and stretching"></p>
 
 <details>
 <summary><b>See all 10 outfits</b></summary>

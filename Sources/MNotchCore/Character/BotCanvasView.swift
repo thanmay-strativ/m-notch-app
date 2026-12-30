@@ -3,25 +3,25 @@
 
 import SwiftUI
 
-/// TimelineView drives a Canvas that asks BotEngine for the next frame. Paused while the island is hidden.
+/// TimelineView drives a Canvas that asks BotEngine for the next frame. Paused while the island is hidden, and
+/// capped below the display rate: a 120 Hz screen would redraw the tiny character four times as often for nothing.
 struct BotCanvasView: View {
     let model: IslandModel
     let preferences: Preferences
     var particleOverhang: CGFloat = 0
     @StateObject private var engine = BotEngine()
 
+    static func frameInterval(for mode: IslandStateMachine.State) -> TimeInterval { mode == .expanded ? 1.0 / 60 : 1.0 / 30 }
+
     var body: some View {
-        TimelineView(.animation(paused: model.mode == .hidden)) { timeline in
+        TimelineView(.animation(minimumInterval: Self.frameInterval(for: model.mode), paused: model.mode == .hidden)) { timeline in
             Canvas { context, size in
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 engine.lookX = model.look.x
                 engine.lookY = model.look.y
                 engine.tgEs = model.botHovered ? 1.08 : 1
                 engine.particleOverhang = particleOverhang
-                let gradient = preferences.characterColor.gradientHex
-                engine.bodyTop = Color(hex: gradient.top)
-                engine.bodyBottom = Color(hex: gradient.bottom)
-                engine.design = preferences.character
+                engine.wear(preferences.character, color: preferences.characterColor)
                 engine.setOutfit(Outfit.resolved(selection: preferences.outfit, date: timeline.date, calendar: .current))
                 engine.update(dt: min(0.05, now - engine.lastTime))
                 engine.render(context: context, size: size)

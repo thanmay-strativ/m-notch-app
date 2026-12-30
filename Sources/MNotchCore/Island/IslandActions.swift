@@ -1,9 +1,8 @@
 import AppKit
-import LocalAuthentication
 import SwiftUI
 import os
 
-/// What a click in the island does. Risky approvals go through Touch ID first.
+/// What a click in the island does.
 @MainActor
 final class IslandActions {
     private let store: SessionStore
@@ -31,31 +30,7 @@ final class IslandActions {
 
     func closeDiff() { model.openDiff = nil }
 
-    func decide(_ request: PendingRequest, _ decision: PermissionDecision) {
-        if case .deny = decision {
-            store.decide(request.id, decision)
-            return
-        }
-        guard let risk = request.risk, preferences.touchIdForRisky else {
-            store.decide(request.id, decision)
-            return
-        }
-        let context = LAContext()
-        let reason = "allow the risky command (\(risk)) in \(store.session(for: request)?.name ?? "a session")"
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] success, error in
-            let errorText = error?.localizedDescription
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if success {
-                        self.store.decide(request.id, decision)
-                    } else {
-                        self.logger.info("Touch ID for request \(request.id, privacy: .public) (\(risk, privacy: .public)) not confirmed: \(errorText ?? "cancelled", privacy: .public)")
-                    }
-                }
-            }
-        }
-    }
+    func decide(_ request: PendingRequest, _ decision: PermissionDecision) { store.decide(request.id, decision) }
 
     func decideOldest(_ decision: PermissionDecision) {
         guard let request = store.pending.first, request.kind == .permission || isPlan(request) else { return }

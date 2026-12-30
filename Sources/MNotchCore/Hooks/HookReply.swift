@@ -32,11 +32,15 @@ public enum HookReply {
         return reply.encoded(sortedKeys: true)
     }
 
-    public static func answers(questions: JSONValue, answers: [String: JSONValue]) -> Data {
+    /// `updatedInput` replaces the whole tool input, so every other field Claude sent goes back unchanged.
+    public static func answers(toolInput: JSONValue, answers: [String: JSONValue]) -> Data {
+        var updatedInput: [String: JSONValue] = [:]
+        if case .object(let fields) = toolInput { updatedInput = fields }
+        updatedInput["answers"] = .object(answers)
         let reply: JSONValue = .object(["hookSpecificOutput": .object([
             "hookEventName": .string("PreToolUse"),
             "permissionDecision": .string("allow"),
-            "updatedInput": .object(["questions": questions, "answers": .object(answers)]),
+            "updatedInput": .object(updatedInput),
         ])])
         return reply.encoded(sortedKeys: true)
     }

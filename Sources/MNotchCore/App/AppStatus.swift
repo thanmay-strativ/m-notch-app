@@ -23,6 +23,7 @@ final class AppStatus {
     @ObservationIgnored var requestAccessibility: () -> Void = {}
     @ObservationIgnored var checkForUpdates: () -> Void = {}
     @ObservationIgnored var installUpdate: () -> Void = {}
+    @ObservationIgnored var walkCat: () -> Void = {}
     @ObservationIgnored var configFoldersChanged: () -> Void = {}
 
     var needsHookInstall: Bool { hookStatuses[.claude].map { $0 != .installed } ?? false }

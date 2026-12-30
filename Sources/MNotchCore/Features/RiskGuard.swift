@@ -1,6 +1,6 @@
 import Foundation
 
-/// Flags commands and file writes that deserve Touch ID before "Allow".
+/// Flags commands and file writes that deserve a second look: the card turns red and hides "Always".
 /// ponytail: a pattern list is a speed bump, not a sandbox; extend the list when a miss shows up.
 public enum RiskGuard {
     static let commandPatterns: [(pattern: String, reason: String)] = [

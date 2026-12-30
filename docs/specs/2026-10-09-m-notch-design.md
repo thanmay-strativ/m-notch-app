@@ -9,7 +9,7 @@ A small native macOS app that lives in the notch (or a small bar at the top of a
 
 It copies the look, feel and animation timings of [coucou](https://github.com/Louis-CFM/coucou) (MIT code), but with far less scope.
 
-Example: Claude, running in the PyCharm terminal for `web-app`, wants to run `rm -rf build`. The island opens with a red card ("risky: rm -rf"), you press Allow, Touch ID confirms, Claude continues. You never left your browser.
+Example: Claude, running in the PyCharm terminal for `web-app`, wants to run `rm -rf build`. The island opens with a red card ("risky: rm -rf"), you press Allow, Claude continues. You never left your browser.
 
 ### In scope
 
@@ -59,11 +59,11 @@ scripts/bundle.sh             swift build -c release, wrap into build/m_notch.ap
 
 ### Rules
 
-- Zero third-party packages. Only Apple frameworks: SwiftUI, AppKit, Network, LocalAuthentication, IOKit, Carbon (hot keys), Foundation.
+- Zero third-party packages. Only Apple frameworks: SwiftUI, AppKit, Network, IOKit, Carbon (hot keys), Foundation.
 - No macOS privacy permissions (Accessibility, Screen Recording). An ad-hoc signed app gets a new signature on every rebuild, and macOS forgets those grants each time.
 - Swift 6 language mode. UI and `SessionStore` are `@MainActor`. `HookServer` runs on its own dispatch queue and hands events to the main actor.
 - Never block an agent: if the app is down, the hook fails as a non-blocking error.
-- Never approve anything without an explicit click, shortcut or Touch ID.
+- Never approve anything without an explicit click or shortcut.
 - Never overwrite `~/.claude/settings.json` blindly: preview, dated backup, merge, atomic write, only after Confirm.
 - 0% CPU when hidden: the character timeline is paused, and mouse polling drops to 8 Hz.
 
@@ -75,7 +75,7 @@ scripts/bundle.sh             swift build -c release, wrap into build/m_notch.ap
 - Style: `[.borderless, .nonactivatingPanel]`, level `mainMenuWindow + 3`, `collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]`, `hasShadow = false`, `isOpaque = false`, clear background.
 - `canBecomeKey = true`, `becomesKeyOnlyIfNeeded = true`, `hidesOnDeactivate = false`, `canBecomeMain = false`, and `constrainFrameRect` returns the frame unchanged so it can sit over the menu bar. The hosting view accepts the first click (`acceptsFirstMouse`), because the app is never active.
 - Placement: x = screen.midX - 360, y = screen.maxY - 560.
-- Click-through: a main run loop timer polls `NSEvent.mouseLocation`. It runs at 60 Hz while the island is visible or the pointer is within 120 pt, otherwise at 8 Hz. It sets `ignoresMouseEvents` to false only while the pointer is inside the current island rect, inset by -6 pt on notch screens.
+- Click-through: a main run loop timer polls `NSEvent.mouseLocation`. It runs at 60 Hz while the island is expanded or the pointer is within 120 pt, at 30 Hz while only the small island shows, otherwise at 8 Hz. The character is drawn at up to 60 fps expanded and 30 fps small. It sets `ignoresMouseEvents` to false only while the pointer is inside the current island rect, inset by -6 pt on notch screens.
 
 ### Geometry
 
@@ -150,8 +150,10 @@ These are command hooks: `curl -s -m 300 --data-binary @- -H 'Authorization: Bea
 | UserPromptSubmit | state thinking, clear the finished line, dismiss the session's open cards (you answered in the terminal). A background report (`prompt` starts with `<agent-message ` or `<task-notification>`, since 0.2.5) leaves open cards alone |
 | PreToolUse | state working, step text (for example "Edit views.py", "Bash: npm test"). For `AskUserQuestion` on the matcher entry: hold. |
 | PostToolUse | Edit/MultiEdit/Write: record a diff. Dismiss a pending approval with the same session, tool and input. |
-| Notification | `idle_prompt`: state needsYou |
-| Stop | state done, finished line = first line of `last_assistant_message`; dismiss the session's pending requests |
+| Notification | `idle_prompt`: state needsYou, unless the session waits for background agents |
+| StopFailure (after 0.2.6) | state needsYou with the API error as step text; dismiss the session's pending requests |
+| Interrupt (after 0.2.6, Claude Code 2.1.335 and later) | state done, finished line "Interrupted"; dismiss the session's pending requests |
+| Stop | `background_tasks` still has a subagent or workflow (after 0.2.6): state working, "Waiting for N background agents", no finished signal, cards stay. Otherwise: state done, finished line = first line of `last_assistant_message`; dismiss the session's pending requests |
 | SessionEnd | remove the session and dismiss its pending requests |
 | PermissionRequest | hold: queue a request, show the card. For `AskUserQuestion`: reply at once with an empty body, so the terminal asks (since 0.2.6). Claude Code sends it only after the `/ask` hook got no answer, for example after Reply in terminal, and a question card could not answer it (its reply is PreToolUse-shaped), so showing it made the card look stuck |
 
@@ -165,7 +167,7 @@ An event for an unknown `session_id` creates the session on the fly.
 - Deny: `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied from m_notch"}}}`
 - Reply in terminal / timeout / dismiss: `200` with an empty body.
 - Skip (question cards, since 0.2.6): `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The user skipped this question. Continue without the answer, using your best judgment."}}`
-- Question: `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"questions":<original>,"answers":{"<question text>":"<label>"}}}}`. Multi-select answers are a list of labels (coucou's tested behavior on Claude Code 2.1.136 and later). This needs a manual check, see section 11.
+- Question: `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{<original tool input>,"answers":{"<question text>":"<label>"}}}}`. Multi-select answers are one `", "`-joined string, as the hooks reference says and as Claude Code records its own answers (a list of labels up to 0.2.6).
 - Plan (ExitPlanMode through PermissionRequest): Approve plan = Allow. Keep planning = Deny with the message "Keep planning, the user wants changes."
 
 ### Request lifetime
@@ -210,7 +212,7 @@ While any session is thinking or working, and had an event in the last 30 min, h
 
 - Bash patterns: `rm -rf`/`rm -fr`/`rm -r -f`, `sudo`, `git push --force`/`-f`/`--force-with-lease`, `git reset --hard`, `git clean -f`, `drop table`/`drop database`/`truncate` (case-insensitive), `curl|wget ... | sh|bash|zsh`, `chmod -R 777`, `dd if=`, `mkfs`, `> /dev/sd`.
 - Edit/Write/MultiEdit: path inside `~/.ssh`, basename `.env` or `.env.*`, or path outside the session's project root.
-- Effect: a red card with the reason. Allow requires `LAContext.evaluatePolicy(.deviceOwnerAuthentication)`. Always is hidden.
+- Effect: a red card with the reason. Always is hidden, so each risky command needs its own Allow. (Allow asked for Touch ID up to 0.2.6; removed after it.)
 
 ### Idea 8: shortcuts (HotKeys)
 
@@ -218,7 +220,7 @@ Carbon `RegisterEventHotKey`, which needs no permission: Option+Cmd+Y Allow (or 
 
 ### Idea 6: context meter (ContextMeter)
 
-Claude only. After Stop, and at most every 5 s on PostToolUse, read the last 64 KB of `transcript_path`, find the last line whose `message.usage` exists, and sum `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Percent = sum / 200k, or sum / 1M when the sum is over 200k. Shown as "ctx 82%", orange at 80% or above. Hidden when parsing fails.
+Claude only. After Stop, and at most every 5 s on PostToolUse, read the last 64 KB of `transcript_path`, find the last line whose `message.usage` exists, and sum `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Percent = sum / window. The window is the one Claude reports (`context_window` in hook events, 2.1.345 and later), else 1M for Claude 4.6 and later models or any sum over 200k, else 200k. Shown as "ctx 82%", orange at 80% or above. Hidden when parsing fails.
 
 ### Idea 7: waiting timer and nudge
 
@@ -256,7 +258,6 @@ The install preview is a small `NSAlert` with a scrollable text view showing the
 | settings.json invalid | Install is refused with "~/.claude/settings.json is not valid JSON: <error>". |
 | settings.json changed after preview | Refused: "~/.claude/settings.json changed since the preview, try again." |
 | Malformed hook body | 400, logged with the path and byte count. |
-| Touch ID fails or is cancelled | The request stays pending. |
 | IDE app not found | Falls back to activating by bundle id, and logs the bundle id. |
 
 Logging uses `os.Logger(subsystem: "local.mnotch", category: ...)` and every message names the offending value.
@@ -271,7 +272,7 @@ Manual: animation feel compared with coucou's demo, and end-to-end runs in PyCha
 
 - **M0**: verify the unknowns with a throwaway logging server. Results are in section 11.
 - **M1, the feel**: package, bundle script, panel, geometry, state machine, shape and animations, character, server (events), sessions, rows, jump, installer, menu.
-- **M2, act from the notch**: approvals, queue, Always, risk guard and Touch ID, shortcuts, questions, plan viewer, Codex.
+- **M2, act from the notch**: approvals, queue, Always, risk guard, shortcuts, questions, plan viewer, Codex.
 - **M3, extra info**: diffs and open at line, context meter, waiting timer and nudge, keep awake, quiet mode, hook health.
 - **M4, extras** (section 13): calendar tab, now playing with seeking, terminal hook, own characters and outfits.
 - **M5, publish** (section 14): Momo replaces the copied Mochi, demo media, README, built-in updater, public repo, release v0.1.0.
@@ -287,7 +288,7 @@ Tested with Claude Code 2.1.295, using a throwaway Python logging server and `cl
 | Do http hooks reach the app, and does an "allow" reply work? | Yes. PermissionRequest arrived and the allow decision was obeyed. | none |
 | Does `permission_suggestions` arrive? | Yes, for example `[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"touch x"}],"behavior":"allow","destination":"localSettings"}]` | Always works as designed. |
 | Does SessionStart arrive over http? | **No.** It never fired as an http hook. | Sessions are created on their first event (already in the design). SessionStart is not installed. |
-| Does `$__CFBundleIdentifier` expand in headers? | **No.** Only `[A-Z_]` names are read: it became `undleIdentifier`. `${...}` is not expanded at all. `$TERMINAL_EMULATOR` works (`JetBrains-JediTerm`). | Host detection uses `X-Emulator: $TERMINAL_EMULATOR`, `X-Term: $TERM_PROGRAM` and `X-Entry: $CLAUDE_CODE_ENTRYPOINT`, with a project-folder fallback (`.idea` means PyCharm, `.vscode` means VS Code). Codex uses curl in a shell, so `$__CFBundleIdentifier` works there. |
+| Does `$__CFBundleIdentifier` expand in headers? | **No.** Only `[A-Z_]` names are read: it became `undleIdentifier`. `${...}` is not expanded at all. `$TERMINAL_EMULATOR` works (`JetBrains-JediTerm`). | Host detection uses `X-Emulator: $TERMINAL_EMULATOR`, `X-Term: $TERM_PROGRAM` and `X-Entry: $CLAUDE_CODE_ENTRYPOINT`, with a project-folder fallback (`.idea` means PyCharm, `.vscode` means VS Code). Codex uses curl in a shell, so `$__CFBundleIdentifier` works there. Same result on 2.1.358; since then a JetBrains terminal is matched to GoLand, PyCharm and so on through `~/.claude/ide/*.lock` (`ideName`, `workspaceFolders`). |
 | App down | Claude logs `connect ECONNREFUSED`, continues, and finishes normally. | Never blocks (confirmed). |
 | Edit PostToolUse | `tool_response` has `filePath`, `oldString`, `newString`, `originalFile` and `structuredPatch[{oldStart,oldLines,newStart,newLines,lines}]`. | Diffs use `structuredPatch` lines directly. The line number is `newStart` plus the offset of the first changed line. |
 | Write PostToolUse | `tool_response.type` is `create` or `update`, with `content`, `originalFile` (null on create) and `structuredPatch` (empty on create). | Create counts all lines as added. Update uses structuredPatch. |
@@ -308,11 +309,11 @@ Header set used by the installer: `Authorization`, `X-Term: $TERM_PROGRAM`, `X-E
 - **Closing:** when the pointer leaves, the island settles back to its resting size after `closeDelay` (default 0.5 s, setting): compact while an agent is busy or within `activityHold` (default 60 s) after activity, hidden otherwise. A waiting request keeps it open. This replaces the 15 s / 60 s timers of section 3.
 - **Jump fix:** asking PyCharm to open a project folder that is already open made it create an empty black project frame and hang. Jump now only activates the IDE (`NSRunningApplication.activate`). With the opt-in "Raise the exact project window" setting and the Accessibility permission, it also raises the window whose title contains the project name (PyCharm `name \u{2013} file`, VS Code `file \u{2014} name`).
 - **Settings:** the gear opens a quick card in the island (close delay, open on hover, keep awake, sounds, stats, character color, status badges, Settings..., Quit). Settings... opens a window with a sidebar: General, Appearance, Agents, Sounds, Shortcuts, About. All values live in `Preferences` (UserDefaults).
-- **Stats:** each session row has a third line `Opus 5.5  ctx 465k/1000k  tools 150  up 1h 05m`, and the header shows `5h 39% \u{00b7} 2h 33m` and `7d 37% \u{00b7} 4d 12h` pills (green, yellow from 50%, red from 80%).
+- **Stats:** each session row has a third line `Opus 5.5  ctx 465k/1M  tools 150  up 1h 05m`, and the header shows `5h 39% \u{00b7} 2h 33m` and `7d 37% \u{00b7} 4d 12h` pills (green, yellow from 50%, red from 80%).
   - Model, context and plan usage come from the **status line relay**: `statusLine.command` becomes `input=$(cat) && printf '%s' "$input" | curl ... /m_notch/statusline; printf '%s' "$input" | <previous command>`. The user's own status line output is byte-for-byte identical (checked). Remove restores the previous command exactly.
   - Without the relay, model and context are estimated from the transcript tail, and plan usage is hidden.
   - Tools: counted once from the transcript (`"type":"tool_use"`), then +1 per PreToolUse. Uptime: transcript creation time, like the user's status line script.
-- **New settings:** reveal on activity / on finish (optionally opening the full island for 5 s, on by default since 0.2.2; since 0.2.4 only once no session is still working, checked 3 s after the finish, because with several sessions every turn of every session used to pop it open), quiet mode, nudge, answer in the notch (off sends requests straight to the terminal), Touch ID for risky commands, raise exact window, keep awake, launch at login (`SMAppService`), character show / color (8 palettes) / glow, stats line, plan pills, diff chips, macOS system sounds for "needs you" and "finished" (on by default since 0.2.2), approval shortcuts, and Option+Command+M to open or close the island.
+- **New settings:** reveal on activity / on finish (optionally opening the full island for 5 s, on by default since 0.2.2; since 0.2.4 only once no session is still working, checked 3 s after the finish, because with several sessions every turn of every session used to pop it open), quiet mode, nudge, answer in the notch (off sends requests straight to the terminal), raise exact window, keep awake, launch at login (`SMAppService`), character show / color (8 palettes) / glow, stats line, plan pills, diff chips, macOS system sounds for "needs you" and "finished" (on by default since 0.2.2), approval shortcuts, and Option+Command+M to open or close the island.
 - **Back on request cards:** every card (permission, plan, question) has a `<` back button at the start of its title line, and the house tab does the same. The card hides and the session list shows. The request keeps waiting: the island no longer holds open, rests compact with the orange count, and the answer shortcuts are off. The header pill `N waiting` brings the card back. A new request shows its card again. "Reply in terminal" stays the way to hand a request to the terminal.
 - **Two-step close:** when the pointer leaves, the island shrinks to compact after `closeDelay`, then stays compact for `compactHold` (default 5 s, choices 3 to 60 s) before hiding. `compactHold` only offers values longer than `closeDelay`, and raising `closeDelay` past it bumps it up, so the small island never just blinks.
 - **Outfits (our own):** propeller cap (spins faster while working), headphones (music notes while working), flower crown (petals sway), graduation cap (tassel swings), halo (floats, glows), devil horns, antlers with a blinking red nose, heart glasses (shine sweeps), chef hat (puffs squash), ninja headband (tails flutter), None, or Auto (seasonal: devil horns in October, antlers in December, propeller cap at New Year, flower crown at Easter, heart glasses in summer). Caps, horns and antlers hide the character's head part. coucou's 12 outfits and their drawing code are removed; old saved values fall back to Auto. Settings > Appearance shows each outfit as a live card on the current character.
@@ -350,6 +351,15 @@ Header set used by the installer: `Authorization`, `X-Term: $TERM_PROGRAM`, `X-E
 - **Simple install:** `install.sh` at the repo root (`curl -fsSL .../install.sh | sh`) checks Apple silicon and macOS 15, downloads the latest `m_notch.zip` and `.sha256`, checks the hash, quits a running copy, puts the app in `/Applications` and opens it. curl downloads carry no quarantine flag, so there is no Gatekeeper prompt. On first launch, if Claude's hooks are missing, an alert offers **Connect Claude Code…** (the usual preview and backup), **Settings…** (opens Agents) or Later; it is shown once (`welcomeShown`).
 - **License notice in the app:** `scripts/dev.sh` copies `LICENSES/coucou-MIT.txt` into `Contents/Resources`, as MIT asks for every copy.
 - **Media:** all GIFs and screenshots re-rendered with the new look, plus `settings-appearance.png` and `settings-agents.png`.
+
+## 16. Cats (2026-12-30)
+
+- **Four new cats:** Mikan (ginger tabby), Sumi (tuxedo), Miso (siamese), Hana (calico). Each has its own fur (`CharacterDesign.ownCoat`, `CatCoat`), so the color setting is off for them; Neko still wears the chosen color. Colored irises and markings keep them apart from coucou's reserved look.
+- **One puppet (`CatPuppet.swift`):** a whole cat, shown by the island, the walk and Settings. The island and the walk share the same one. Each act (sit, walk, wash, butterfly, nap, stretch, type, wave, wonder, startled, cheer, crouch) only sets a target pose; every body part follows on its own spring, so the head arrives after the body and nothing jumps. The agent's state picks the home act (working: types on a laptop, approval: waves), and small whims come in between. New installs start with Mikan.
+- **Cat life (`CatLife.swift`):** a tail built as a chain that swishes to the tip and shows the mood, ears that flick, turn and flatten, and small tricks: slow blink, head tilt, yawn, blep, meow.
+- **Body and material (`CatBody.swift`, `CatFur.swift`):** every outline is made of soft locks of fur that stir a little (`fluffyPath`: long ruffs at the cheeks, short on the crown), a chest ruff, a brush of a tail, collar and swinging bell, toe beans, fine hairs (skipped at menu bar size, where they would be noise), rim light, glassy eyes, paw and body shadows, a floor reflection, and dust, glitter and hearts that stay behind while the cat walks on.
+- **Walks (`CatWalk.swift` plans, `CatStrollController.swift` plays):** only along the menu bar, 130 to 340 pt out, at 1.9 head radii per second (about 19 pt), with stops. A sitting cat is three head radii tall and fits the bar, ears included. One foot after the other, and a foot on the floor moves back exactly as fast as the body moves on, so it never slides. Drawn with a display link; the canvas moves in whole points and the drawing takes the rest, so slow steps do not shiver. The window ignores the mouse; petting only reads the pointer position. First walk 45 to 100 s after launch, then every 3 to 7 min. No walks with Reduce Motion or in full-screen apps. A waiting request, the open island or turning walks off makes it run home in about a third of a second; the island shows the cat only once it is there, so there is never a second one.
+- **Eye fix for every character:** happy eyes and winks drew as two short bars (the arc ran the short way round), and closed or flat eyes touched in the middle. Both fixed in `drawEyeShape`.
 
 ### Open items
 

@@ -4,7 +4,7 @@ import SwiftUI
 /// m_notch's own characters on top of the shared engine. Each one changes the body outline and adds head and
 /// face parts; the parts sit on the same 3D head as the eyes and hats, so they turn, tilt and squash with it.
 enum CharacterDesign: String, CaseIterable, Sendable {
-    case pip, neko, bun, boo, beep, momo
+    case pip, neko, bun, boo, beep, momo, mikan, sumi, miso, hana
 
     var title: String {
         switch self {
@@ -14,6 +14,10 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         case .boo: return "Boo"
         case .beep: return "Beep"
         case .momo: return "Momo"
+        case .mikan: return "Mikan"
+        case .sumi: return "Sumi"
+        case .miso: return "Miso"
+        case .hana: return "Hana"
         }
     }
 
@@ -25,6 +29,38 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         case .boo: return "friendly ghost"
         case .beep: return "tiny robot"
         case .momo: return "steamed dumpling"
+        case .mikan: return "ginger tabby cat"
+        case .sumi: return "tuxedo cat"
+        case .miso: return "siamese kitten"
+        case .hana: return "calico cat"
+        }
+    }
+
+    var isCat: Bool {
+        switch self {
+        case .neko, .mikan, .sumi, .miso, .hana: return true
+        case .pip, .bun, .boo, .beep, .momo: return false
+        }
+    }
+
+    /// Body gradient of a cat with its own fur. The others wear the color chosen in Settings.
+    var ownCoat: (top: String, bottom: String)? {
+        switch self {
+        case .mikan: return ("#FFC684", "#EE8A34")
+        case .sumi: return ("#7C809C", "#3C3F55")
+        case .miso: return ("#FFF4E0", "#E6CDA6")
+        case .hana: return ("#FFFBF4", "#E9DDD2")
+        case .pip, .neko, .bun, .boo, .beep, .momo: return nil
+        }
+    }
+
+    var coat: CatCoat {
+        switch self {
+        case .mikan: return .mikan
+        case .sumi: return .sumi
+        case .miso: return .miso
+        case .hana: return .hana
+        case .pip, .neko, .bun, .boo, .beep, .momo: return .neko
         }
     }
 
@@ -32,7 +68,7 @@ enum CharacterDesign: String, CaseIterable, Sendable {
     var bodyExponent: CGFloat {
         switch self {
         case .pip, .bun: return 2.0
-        case .neko: return 2.2
+        case .neko, .mikan, .sumi, .miso, .hana: return 2.2
         case .boo: return 2.3
         case .beep: return 4.2
         case .momo: return 3.0
@@ -44,7 +80,7 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         switch self {
         case .pip: return 0.1
         case .neko: return 0.04
-        case .bun, .boo, .beep, .momo: return 0
+        case .bun, .boo, .beep, .momo, .mikan, .sumi, .miso, .hana: return 0
         }
     }
 
@@ -57,6 +93,10 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         case .boo: return (1, 1)
         case .beep: return (1, 1.04)
         case .momo: return (1.06, 1)
+        case .mikan: return (1.02, 0.98)
+        case .sumi: return (1, 0.96)
+        case .miso: return (0.98, 1)
+        case .hana: return (1.03, 0.99)
         }
     }
 
@@ -66,6 +106,7 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         case .beep: return 1.9
         case .momo: return 1.8
         case .pip, .neko, .bun, .boo: return 2.2
+        case .mikan, .sumi, .miso, .hana: return 2.6
         }
     }
 
@@ -79,6 +120,10 @@ enum CharacterDesign: String, CaseIterable, Sendable {
         case .bun: return (Color(hex: "#7A2852"), Color(hex: "#E27BA8"))
         case .boo: return (Color(hex: "#3F3394"), Color(hex: "#A596F5"))
         case .momo: return (Color(hex: "#5A3214"), Color(hex: "#C28447"))
+        case .mikan: return (Color(hex: "#2C6B34"), Color(hex: "#A9DB62"))
+        case .sumi: return (Color(hex: "#B07A08"), Color(hex: "#FFDE4D"))
+        case .miso: return (Color(hex: "#1F5FB0"), Color(hex: "#86D0FF"))
+        case .hana: return (Color(hex: "#0F6E6A"), Color(hex: "#6FE0CB"))
         case .beep: return nil
         }
     }
@@ -160,7 +205,8 @@ extension BotEngine {
         switch design {
         case .boo: return ghostPath(rx: rx, ry: ry)
         case .momo: return dumplingPath(rx: rx, ry: ry)
-        case .pip, .neko, .bun, .beep: return nil
+        case .neko, .mikan, .sumi, .miso, .hana: return catHeadPath(rx: rx, ry: ry)
+        case .pip, .bun, .beep: return nil
         }
     }
 
@@ -218,11 +264,13 @@ extension BotEngine {
         let head = MochiH(R: radius, yaw: yaw, pitch: pitch, physDx: physDx, physDy: physDy)
         var bodyContext = outfitBodyTransform(context: context, cx: center.x, cy: center.y, tilt: tilt, sx: sx, sy: sy)
         let time = CGFloat(CACurrentMediaTime())
-        if design == .neko { drawCatTail(&bodyContext, head: head, time: time) }
+        if design.isCat {
+            if !cat.hasBody { drawHeadTail(bodyContext, head: head) }
+        }
         guard design.hasHeadPart, !outfitCoversHead else { return }
         switch design {
         case .pip: drawSprout(&bodyContext, head: head, time: time)
-        case .neko: drawCatEars(&bodyContext, head: head, time: time)
+        case .neko, .mikan, .sumi, .miso, .hana: drawCatEars(&bodyContext, head: head)
         case .bun: drawBunnyEars(&bodyContext, head: head, time: time)
         case .beep: drawAntenna(&bodyContext, head: head, time: time)
         case .momo:
@@ -300,25 +348,7 @@ extension BotEngine {
         }
     }
 
-    private func drawCatEars(_ context: inout GraphicsContext, head: MochiH, time: CGFloat) {
-        let radius = head.R
-        let twitchPhase = time.truncatingRemainder(dividingBy: 4.2)
-        for side: CGFloat in [-1, 1] {
-            let root = mProj(head, (side * 0.52, 0.8, 0.15))
-            var earTilt = side * 0.32 - head.physDx * 0.25
-            if side > 0 && twitchPhase < 0.22 { earTilt += sin(twitchPhase / 0.22 * .pi) * 0.3 }
-            var ear = context
-            ear.translateBy(x: root.x, y: root.y)
-            ear.rotate(by: .radians(earTilt))
-            ear.fill(catEarPath(radius: radius, scale: 1), with: bodyShading(from: -radius * 0.42, radius: radius))
-            ear.stroke(catEarPath(radius: radius, scale: 1), with: .color(.black.opacity(0.06)), lineWidth: 0.8)
-            var inner = ear
-            inner.translateBy(x: 0, y: radius * 0.04)
-            inner.fill(catEarPath(radius: radius, scale: 0.55), with: .color(DesignPalette.innerEar.opacity(0.85)))
-        }
-    }
-
-    private func catEarPath(radius: CGFloat, scale: CGFloat) -> Path {
+    func catEarPath(radius: CGFloat, scale: CGFloat) -> Path {
         let width = radius * 0.26 * scale
         let height = radius * 0.42 * scale
         var path = Path()
@@ -328,19 +358,6 @@ extension BotEngine {
         path.addQuadCurve(to: CGPoint(x: width, y: radius * 0.12), control: CGPoint(x: width * 0.8, y: -height * 0.5))
         path.closeSubpath()
         return path
-    }
-
-    private func drawCatTail(_ context: inout GraphicsContext, head: MochiH, time: CGFloat) {
-        let radius = head.R
-        let base = CGPoint(x: head.rx * 0.7 - sin(yaw) * head.rx * 0.3, y: head.ry * 0.6)
-        let swish = sin(time * 2.1)
-        let tip = CGPoint(x: base.x + radius * (0.62 + swish * 0.1), y: base.y - radius * 0.5)
-        var tail = Path()
-        tail.move(to: base)
-        tail.addCurve(to: tip, control1: CGPoint(x: base.x + radius * 0.5, y: base.y + radius * 0.15),
-                      control2: CGPoint(x: tip.x + radius * 0.12 * swish, y: tip.y + radius * 0.35))
-        context.stroke(tail, with: .linearGradient(Gradient(colors: [bodyBottom, bodyTop]), startPoint: base, endPoint: tip),
-                       style: StrokeStyle(lineWidth: radius * 0.15, lineCap: .round))
     }
 
     private func drawBunnyEars(_ context: inout GraphicsContext, head: MochiH, time: CGFloat) {
@@ -388,7 +405,7 @@ extension BotEngine {
     }
 
     /// Body gradient for parts attached to the head, starting at `top` so their color matches the top of the body.
-    private func bodyShading(from top: CGFloat, radius: CGFloat) -> GraphicsContext.Shading {
+    func bodyShading(from top: CGFloat, radius: CGFloat) -> GraphicsContext.Shading {
         .linearGradient(Gradient(colors: [bodyTop, bodyBottom]),
                         startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: top + radius * 2.6))
     }
@@ -411,6 +428,10 @@ extension BotEngine {
         switch design {
         case .beep: drawVisor(context, R: radius, rx: rx, ry: ry)
         case .momo where !outfitCoversHead: drawPleats(context, radius: radius)
+        case _ where design.isCat:
+            drawCatMarkings(context, radius: radius, rx: rx, ry: ry)
+            drawHeadFur(context, radius: radius)
+            drawRimLight(context, shape: bodyPath, radius: radius, height: ry)
         default: break
         }
     }
@@ -457,8 +478,8 @@ extension BotEngine {
     func drawDesignFace(context: GraphicsContext, R radius: CGFloat, rx: CGFloat, ry: CGFloat) {
         guard !isMini, morph < 0.5 else { return }
         let lineWidth = max(0.8, radius * 0.035)
-        if design == .neko && radius > 12 { drawWhiskers(context, radius: radius, rx: rx, lineWidth: lineWidth) }
-        if design == .neko || design == .bun {
+        if design.isCat && radius > 12 { drawWhiskers(context, radius: radius, rx: rx, lineWidth: lineWidth) }
+        if design.isCat || design == .bun {
             let nose = faceSpot(lift: -0.4, rx: rx, ry: ry)
             if nose.isVisible { drawNose(context, at: nose.point, squash: nose.squash, radius: radius) }
         }
@@ -467,7 +488,11 @@ extension BotEngine {
         var mouthContext = context
         mouthContext.translateBy(x: mouth.point.x, y: mouth.point.y)
         mouthContext.scaleBy(x: mouth.squash, y: 1)
-        drawMouth(&mouthContext, radius: radius, lineWidth: lineWidth)
+        if !design.isCat || !drawCatJaw(mouthContext, radius: radius) {
+            drawMouth(&mouthContext, radius: radius, lineWidth: lineWidth)
+            if design.isCat { drawTongue(mouthContext, radius: radius) }
+        }
+        if design.isCat { drawCatPaws(context, radius: radius, rx: rx, ry: ry) }
     }
 
     private func drawMouth(_ context: inout GraphicsContext, radius: CGFloat, lineWidth: CGFloat) {
@@ -484,7 +509,7 @@ extension BotEngine {
             context.fill(grin, with: .color(ink))
         case .calm:
             switch design {
-            case .neko, .bun:
+            case .neko, .bun, .mikan, .sumi, .miso, .hana:
                 let scale: CGFloat = design == .bun ? 0.8 : 1
                 var smile = Path()
                 smile.move(to: CGPoint(x: -radius * 0.11 * scale, y: 0))
@@ -510,10 +535,10 @@ extension BotEngine {
     }
 
     private func drawNose(_ context: GraphicsContext, at point: CGPoint, squash: CGFloat, radius: CGFloat) {
-        let width = radius * (design == .neko ? 0.09 : 0.08) * squash
-        let height = radius * 0.055
+        let width = radius * (design.isCat ? 0.11 : 0.08) * squash
+        let height = radius * (design.isCat ? 0.07 : 0.055)
         var nose = Path()
-        if design == .neko {
+        if design.isCat {
             nose.move(to: CGPoint(x: point.x - width / 2, y: point.y - height / 2))
             nose.addLine(to: CGPoint(x: point.x + width / 2, y: point.y - height / 2))
             nose.addLine(to: CGPoint(x: point.x, y: point.y + height / 2))
@@ -522,6 +547,9 @@ extension BotEngine {
             nose.addEllipse(in: CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height))
         }
         context.fill(nose, with: .color(DesignPalette.nose))
+        guard design.isCat, radius > 14 else { return }
+        context.fill(Path(ellipseIn: CGRect(x: point.x - width * 0.28, y: point.y - height * 0.4, width: width * 0.32, height: height * 0.3)),
+                     with: .color(.white.opacity(0.75)))
     }
 
     private func drawWhiskers(_ context: GraphicsContext, radius: CGFloat, rx: CGFloat, lineWidth: CGFloat) {
@@ -541,8 +569,12 @@ extension BotEngine {
     /// m_notch's eye: on the dark rim the engine drew, a colored iris that is lighter at the bottom, a round pupil
     /// and one glint. Beep, the small island and nearly closed eyes keep the plain glossy eye.
     func drawDesignEye(_ context: inout GraphicsContext, width: CGFloat, height: CGFloat, ink: Color, radius: CGFloat) {
-        guard let iris = design.iris, !isMini, radius > 9, height > width * 0.6 else {
+        guard let iris = design.iris, !isMini, radius > (design.isCat ? 6 : 9), height > width * 0.6 else {
             drawEyeSparkle(&context, width: width, height: height, radius: radius)
+            return
+        }
+        if design.isCat {
+            drawCatEye(context, iris: iris, width: width, height: height, ink: ink)
             return
         }
         let irisRect = CGRect(x: -width * 0.36, y: -height * 0.32, width: width * 0.72, height: height * 0.76)
@@ -569,6 +601,6 @@ extension BotEngine {
     }
 }
 
-private func signedPower(_ value: CGFloat, _ exponent: CGFloat) -> CGFloat {
+func signedPower(_ value: CGFloat, _ exponent: CGFloat) -> CGFloat {
     value >= 0 ? pow(value, exponent) : -pow(-value, exponent)
 }

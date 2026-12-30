@@ -23,8 +23,10 @@ public final class SessionStore {
 
     @ObservationIgnored public var onSignal: ((StoreSignal) -> Void)?
     @ObservationIgnored var now: () -> Date = Date.init
-    @ObservationIgnored var resolveHost: (String, HostHints) -> (HostApp, ProjectRoot.Result) = {
-        ProjectRoot.resolve(cwd: $0, hints: $1)
+    @ObservationIgnored var resolveHost: (String, HostHints) -> (HostApp, ProjectRoot.Result) = { cwd, hints in
+        var hints = hints
+        if hints.bundleId == nil, hints.emulator == "JetBrains-JediTerm" { hints.bundleId = IDELock.bundleId(cwd: cwd) }
+        return ProjectRoot.resolve(cwd: cwd, hints: hints)
     }
     @ObservationIgnored var readContext: (String) -> ContextReading? = { ContextMeter.read(transcriptPath: $0) }
     @ObservationIgnored var countTools: (String) -> Int = { TranscriptStats.toolCount(transcriptPath: $0) }
@@ -57,18 +59,42 @@ public final class SessionStore {
         case "UserPromptSubmit" where event.isBackgroundReport && pending.contains(where: { $0.sessionId == event.sessionId }):
             break
         case "UserPromptSubmit":
-            update(event.sessionId) { $0.state = .thinking; $0.stepText = "Thinking"; $0.finishedLine = ""; $0.waitingNudged = false }
+            update(event.sessionId) { $0.state = .thinking; $0.stepText = "Thinking"; $0.finishedLine = ""; $0.waitingNudged = false; $0.runningAgentCount = 0 }
             dismissRequests(inSession: event.sessionId)
             onSignal?(.activity(sessionId: event.sessionId))
         case "PreToolUse":
             handlePreToolUse(event, responder: responder)
         case "PostToolUse":
             handlePostToolUse(event)
-        case "Notification" where event.notificationType == "idle_prompt":
+        case "Notification" where event.notificationType == "idle_prompt" && sessions[event.sessionId]?.runningAgentCount == 0:
             update(event.sessionId) { $0.state = .needsYou; $0.waitingNudged = false }
             onSignal?(.activity(sessionId: event.sessionId))
+        case "Stop" where event.runningAgentCount > 0:
+            let agentCount = event.runningAgentCount
+            let hasOpenCard = pending.contains { $0.sessionId == event.sessionId }
+            update(event.sessionId) {
+                $0.state = hasOpenCard ? .needsYou : .working
+                $0.stepText = "Waiting for \(agentCount) background agent\(agentCount == 1 ? "" : "s")"
+                $0.runningAgentCount = agentCount
+            }
+            refreshContext(event.sessionId, force: true)
+        case "StopFailure":
+            let message = Self.firstLine(of: event.lastAssistantMessage ?? "")
+            update(event.sessionId) {
+                $0.state = .needsYou
+                $0.stepText = message.isEmpty ? "API error: \(event.errorType ?? "unknown")" : message
+                $0.waitingNudged = false
+                $0.runningAgentCount = 0
+            }
+            logger.warning("Turn in session \(event.sessionId, privacy: .public) failed: \(event.errorType ?? "unknown", privacy: .public)")
+            dismissRequests(inSession: event.sessionId)
+            onSignal?(.activity(sessionId: event.sessionId))
+        case "Interrupt":
+            update(event.sessionId) { $0.state = .done; $0.stepText = ""; $0.finishedLine = "Interrupted"; $0.runningAgentCount = 0 }
+            dismissRequests(inSession: event.sessionId)
         case "Stop":
             update(event.sessionId) {
+                $0.runningAgentCount = 0
                 $0.state = .done
                 $0.stepText = ""
                 $0.finishedLine = Self.firstLine(of: event.lastAssistantMessage ?? "")
@@ -114,12 +140,12 @@ public final class SessionStore {
     public func answer(_ requestId: UUID, selections: [[String]]) {
         guard let request = pending.first(where: { $0.id == requestId }),
               case .question(let question) = request.kind,
-              let rawQuestions = request.toolInput?["questions"] else {
+              let toolInput = request.toolInput else {
             logger.warning("Answer for request \(requestId, privacy: .public) ignored: no pending question with that id")
             return
         }
         let answers = AskQuestion.buildAnswers(questions: question.questions, selections: selections)
-        finish(requestId, reply: HookReply.answers(questions: rawQuestions, answers: answers))
+        finish(requestId, reply: HookReply.answers(toolInput: toolInput, answers: answers))
         update(request.sessionId) { $0.state = .working }
     }
 
@@ -276,6 +302,12 @@ public final class SessionStore {
     }
 
     private func upsertSession(for event: HookEvent) {
+        defer {
+            if let window = event.contextWindowSize {
+                sessions[event.sessionId]?.reportedWindow = window
+                sessions[event.sessionId]?.contextWindow = window
+            }
+        }
         if var existing = sessions[event.sessionId] {
             existing.lastChange = now()
             if let path = event.transcriptPath { existing.transcriptPath = path }
@@ -314,7 +346,7 @@ public final class SessionStore {
         if !force, let checked = session.contextCheckedAt, now().timeIntervalSince(checked) < Self.contextThrottle { return }
         let reading = readContext(path)
         sessions[sessionId]?.contextUsed = reading?.usedTokens
-        sessions[sessionId]?.contextWindow = reading?.window
+        sessions[sessionId]?.contextWindow = session.reportedWindow ?? reading?.window
         if let modelId = reading?.modelId { sessions[sessionId]?.modelName = StatsFormat.modelName(fromId: modelId) }
         sessions[sessionId]?.contextCheckedAt = now()
     }

@@ -10,7 +10,7 @@ public struct ContextReading: Equatable, Sendable {
 
 /// Reads how full a Claude session's context window is, from the tail of its transcript.
 /// Used when the status line relay is not installed; the relay's numbers win when present.
-/// ponytail: assumes a 200k window and switches to 1M past 200k; the transcript is not a public API, so it returns nil on any surprise.
+/// ponytail: the window is guessed from the model id (the relay knows the real one); the transcript is not a public API, so it returns nil on any surprise.
 public enum ContextMeter {
     static let tailBytes = 65_536
     static let standardWindow = 200_000
@@ -33,10 +33,18 @@ public enum ContextMeter {
                 .compactMap { usage[$0]?.intValue }
                 .reduce(0, +)
             guard used > 0 else { continue }
-            return ContextReading(usedTokens: used, window: used > standardWindow ? largeWindow : standardWindow,
-                                  modelId: record["message"]?["model"]?.stringValue)
+            let modelId = record["message"]?["model"]?.stringValue
+            return ContextReading(usedTokens: used, window: used > standardWindow ? largeWindow : window(forModel: modelId), modelId: modelId)
         }
         return nil
+    }
+
+    /// Claude 4.6 and later have a 1M window; Haiku 4.5, older and unknown models count as 200k.
+    static func window(forModel modelId: String?) -> Int {
+        let versionParts = (modelId ?? "").split(separator: "-").compactMap { Int($0) }.filter { $0 < 100 }
+        guard modelId?.hasPrefix("claude-") == true, let major = versionParts.first else { return standardWindow }
+        let minor = versionParts.dropFirst().first ?? 0
+        return major > 4 || (major == 4 && minor >= 6) ? largeWindow : standardWindow
     }
 }
 

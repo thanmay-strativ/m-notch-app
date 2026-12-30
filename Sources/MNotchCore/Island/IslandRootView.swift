@@ -231,11 +231,21 @@ struct BotPlacementView: View {
                     .position(placement.center)
                     .animation(.easeInOut(duration: 0.4), value: model.botState)
             }
-            BotCanvasView(model: model, preferences: preferences, particleOverhang: overhang)
-                .frame(width: canvasSize, height: canvasSize + overhang)
-                .opacity(placement.opacity)
-                .position(x: placement.center.x, y: placement.center.y - overhang / 2)
-                .animation(IslandAnimation.open, value: placement)
+            if preferences.character.isCat {
+                let cat = IslandLayout.catPlacement(mode: model.mode, islandSize: islandSize, notchHeight: model.notchHeight)
+                let size = CatCanvas.size(radius: cat.radius)
+                CatIslandView(model: model, preferences: preferences, puppet: model.cat)
+                    .frame(width: size.width, height: size.height)
+                    .opacity(model.isCatOut ? 0 : placement.opacity)
+                    .position(x: cat.feet.x, y: cat.feet.y + size.height * (0.5 - CatCanvas.floor))
+                    .animation(IslandAnimation.open, value: placement)
+            } else {
+                BotCanvasView(model: model, preferences: preferences, particleOverhang: overhang)
+                    .frame(width: canvasSize, height: canvasSize + overhang)
+                    .opacity(placement.opacity)
+                    .position(x: placement.center.x, y: placement.center.y - overhang / 2)
+                    .animation(IslandAnimation.open, value: placement)
+            }
         }
         .allowsHitTesting(false)
     }

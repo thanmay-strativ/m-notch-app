@@ -78,6 +78,25 @@ enum BadgeType {
     case dot(CGColor)
 }
 
+/// "!" and "?" as outlines at font size 1, centered on zero. Laying out a Text on every frame cost more than the whole body.
+@MainActor
+enum BadgeGlyph {
+    private static var paths: [Character: Path] = [:]
+
+    static func path(for symbol: Character) -> Path {
+        if let cached = paths[symbol] { return cached }
+        let font = NSFont.systemFont(ofSize: 100, weight: .black) as CTFont
+        var characters = Array(String(symbol).utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: characters.count)
+        CTFontGetGlyphsForCharacters(font, &characters, &glyphs, characters.count)
+        let outline = Path(CTFontCreatePathForGlyph(font, glyphs[0], nil) ?? CGPath(rect: .zero, transform: nil))
+        let bounds = outline.boundingRect
+        let path = outline.applying(CGAffineTransform(scaleX: 0.01, y: -0.01).translatedBy(x: -bounds.midX, y: -bounds.midY))
+        paths[symbol] = path
+        return path
+    }
+}
+
 // MARK: - Mochi track constants (from PISTES.mochi)
 
 enum MochiConst {
@@ -199,6 +218,7 @@ final class BotEngine: ObservableObject {
     var blush:  CGFloat = 0
     var outfit: Outfit = .none
     var design: CharacterDesign = .pip
+    var cat = CatLife()
     var es:     CGFloat = 1          // eye scale
     var badgeS: CGFloat = 0          // badge scale
     var outfitPresence: CGFloat = 0  // 0=hidden, 1=fully visible (animated)
@@ -491,6 +511,11 @@ final class BotEngine: ObservableObject {
     }
 
     func doRoll(duration: CGFloat, turns: CGFloat) {
+        // A head cannot roll off a body: a whole cat jumps for joy instead.
+        if cat.hasBody {
+            cat.jumps += 1
+            return
+        }
         roll = 0
         rollTurns = turns
         anim("roll", keys: [TweenKey(target: .pi * 2 * turns, duration: duration, ease: Ease.inOut)]) { [weak self] in
@@ -829,6 +854,8 @@ final class BotEngine: ObservableObject {
             if permanentEye != nil { eyeOverrideUntil = .greatestFiniteMagnitude }
         }
 
+        updateCat(now: now, dt: dt)
+
         // Ambient particles
         if now - lastAmbient > 1.3 {
             lastAmbient = now
@@ -1060,10 +1087,10 @@ final class BotEngine: ObservableObject {
                     endPoint: CGPoint(x: -hew * 0.8, y: heh * 0.9)
                 ))
             } else {
-                let c0 = cgColorToTuple(MochiConst.baseTop)
-                let c1 = cgColorToTuple(MochiConst.baseBottom)
+                let handColors = design.isCat ? [pawColor, pawColor]
+                    : [Color(cgColor: MochiConst.baseTop), Color(cgColor: MochiConst.baseBottom)]
                 handCtx.fill(handPath, with: .linearGradient(
-                    Gradient(colors: [colorFromTuple(c0), colorFromTuple(c1)]),
+                    Gradient(colors: handColors),
                     startPoint: CGPoint(x: hew * 0.7, y: -heh * 0.85),
                     endPoint: CGPoint(x: -hew * 0.8, y: heh * 0.9)
                 ))
@@ -1191,7 +1218,8 @@ final class BotEngine: ObservableObject {
                 endPoint: CGPoint(x: -rx*0.8, y: ry*0.9)
             ))
             // State tint, fades out as morph increases (mailbox has no tint)
-            let effectiveTint = tint * (1 - morph)
+            // A whole cat keeps the color of its fur: a blue head on an orange body looks wrong.
+            let effectiveTint = cat.hasBody ? 0 : tint * (1 - morph)
             if effectiveTint > 0.01 {
                 let tc = colorFromTuple(col)
                 ctx.fill(path, with: .linearGradient(
@@ -1280,6 +1308,11 @@ final class BotEngine: ObservableObject {
     private func drawEyeShape(ctx: inout GraphicsContext, shape: EyeShape, w: CGFloat, h: CGFloat, open: CGFloat, sd: CGFloat, R: CGFloat) {
         let ink = isMini ? Color(cgColor: MochiConst.miniInk) : design.eyeInk
         let now = CGFloat(CACurrentMediaTime())
+        // Eyes drawn as lines are wider than open ones: at full eye scale the two would touch in the middle.
+        let lineShapes: Set<EyeShape> = [.line, .flat, .happy, .closed]
+        // A cat's blink ends in a soft curved lid, not in a flat bar.
+        let shape = cat.hasBody && open < 0.4 && (shape == .pill || shape == .wide) ? .closed : shape
+        let w = lineShapes.contains(shape) && !isMini ? min(w, R * 0.3) : w
 
         switch shape {
         case .wide:
@@ -1315,7 +1348,7 @@ final class BotEngine: ObservableObject {
         case .happy:
             var p = Path()
             p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
-                     startAngle: .degrees(180 + 12), endAngle: .degrees(180 - 12), clockwise: true)
+                     startAngle: .degrees(180 + 12), endAngle: .degrees(360 - 12), clockwise: false)
             ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w*0.5, lineCap: .round))
 
         case .closed:
@@ -1365,10 +1398,7 @@ final class BotEngine: ObservableObject {
                                  cornerSize: CGSize(width: min(w/2,hh/2), height: min(w/2,hh/2)))
                 ctx.fill(p, with: .color(ink))
             } else {
-                var p = Path()
-                p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
-                         startAngle: .degrees(180+12), endAngle: .degrees(180-12), clockwise: true)
-                ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w*0.5, lineCap: .round))
+                drawEyeShape(ctx: &ctx, shape: .happy, w: w, h: h, open: open, sd: sd, R: R)
             }
 
         case .cup:
@@ -1435,9 +1465,10 @@ final class BotEngine: ObservableObject {
             inner.addEllipse(in: CGRect(x: -R*0.23, y: -R*0.23, width: R*0.46, height: R*0.46))
             ctx.fill(inner, with: .color(Color(cgColor: col)))
             if !isMini {
-                let text = badge == .bang(col) ? "!" : "?"
-                ctx.draw(Text(text).font(.system(size: R*0.32, weight: .black)).foregroundColor(.white),
-                         at: CGPoint(x: 0, y: R*0.02))
+                let text: Character = badge == .bang(col) ? "!" : "?"
+                var glyphContext = ctx
+                glyphContext.scaleBy(x: R * 0.32, y: R * 0.32)
+                glyphContext.fill(BadgeGlyph.path(for: text), with: .color(.white))
             }
 
         case .dot(let col):
@@ -1480,7 +1511,7 @@ final class BotEngine: ObservableObject {
                 drop.addQuadCurve(to: CGPoint(x: 0, y: -sz), control: CGPoint(x: -sz*0.8, y: sz*0.2))
                 pctx.fill(drop, with: .color(Color(hex: "#7CC7FF")))
             case .z:
-                pctx.draw(Text("z").font(.system(size: sz*1.9, weight: .bold)).foregroundColor(Color(red: 0.82, green: 0.86, blue: 0.92)),
+                pctx.draw(Text("z").font(.system(size: sz*1.9, weight: .bold)).foregroundColor(cat.hasBody ? Color(hex: "#7F93C9") : Color(red: 0.82, green: 0.86, blue: 0.92)),
                           at: .zero)
             }
         }
@@ -1523,6 +1554,9 @@ final class BotEngine: ObservableObject {
         case "es":            es            = value
         case "badgeS":        badgeS        = value
         case "outfitPresence": outfitPresence = value
+        case "jaw":           cat.jaw       = value
+        case "tongue":        cat.tongue    = value
+        case "paw":           cat.paw       = value
         default: break
         }
     }
@@ -1545,6 +1579,9 @@ final class BotEngine: ObservableObject {
         case "es":            return es
         case "badgeS":        return badgeS
         case "outfitPresence": return outfitPresence
+        case "jaw":           return cat.jaw
+        case "tongue":        return cat.tongue
+        case "paw":           return cat.paw
         default:              return 0
         }
     }
@@ -1600,7 +1637,7 @@ private func emoteEyeShape(_ e: BotEmote) -> EyeShape {
 
 // MARK: - Shape helpers
 
-private func heartShape(size s: CGFloat) -> Path {
+func heartShape(size s: CGFloat) -> Path {
     var p = Path()
     p.move(to: CGPoint(x: 0, y: s * 0.38))
     p.addCurve(to: CGPoint(x: 0, y: -s * 0.38),

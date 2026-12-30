@@ -46,7 +46,8 @@ public struct StatusLineInfo: Sendable, Equatable {
 
 public enum StatsFormat {
     public static func tokens(_ count: Int) -> String {
-        count >= 1000 ? "\(Int((Double(count) / 1000).rounded()))k" : "\(count)"
+        if count >= 999_500 { return String(format: "%.1fM", Double(count) / 1_000_000).replacingOccurrences(of: ".0M", with: "M") }
+        return count >= 1000 ? "\(Int((Double(count) / 1000).rounded()))k" : "\(count)"
     }
 
     public static func duration(_ seconds: TimeInterval) -> String {

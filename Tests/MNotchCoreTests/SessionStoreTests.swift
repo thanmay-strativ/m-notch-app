@@ -149,6 +149,42 @@ struct SessionStoreTests {
         #expect(signals.last == .finished(sessionId: "s1"))
     }
 
+    @Test func stopWithBackgroundAgentsRunningIsNotFinished() {
+        let (store, _) = makeStore(clockStart: clock)
+        var signals: [StoreSignal] = []
+        store.onSignal = { signals.append($0) }
+        let running = #""background_tasks":[{"id":"a","type":"subagent"},{"id":"b","type":"shell"}],"#
+        store.handle(event("Stop", extra: running), responder: nil)
+        store.handle(event("Notification", extra: #""notification_type":"idle_prompt","#), responder: nil)
+        #expect(store.sessions["s1"]?.state == .working)
+        #expect(store.sessions["s1"]?.stepText == "Waiting for 1 background agent")
+        #expect(signals.isEmpty)
+        store.handle(event("Stop", extra: #""background_tasks":[{"id":"b","type":"shell"}],"#), responder: nil)
+        #expect(store.sessions["s1"]?.state == .done)
+        #expect(signals == [.finished(sessionId: "s1")])
+    }
+
+    @Test func failedAndInterruptedTurnsStopCountingAsBusy() {
+        let (store, _) = makeStore(clockStart: clock)
+        store.handle(event("UserPromptSubmit"), responder: nil)
+        store.handle(event("StopFailure", extra: #""error":"rate_limit","last_assistant_message":"API Error: Rate limit reached","#), responder: nil)
+        #expect(store.sessions["s1"]?.state == .needsYou)
+        #expect(store.sessions["s1"]?.stepText == "API Error: Rate limit reached")
+        store.handle(event("UserPromptSubmit"), responder: nil)
+        store.handle(event("Interrupt"), responder: nil)
+        #expect(store.sessions["s1"]?.finishedLine == "Interrupted")
+        #expect(!store.isAnySessionBusy)
+    }
+
+    @Test func theWindowClaudeReportsBeatsTheGuessExceptFromASubagent() {
+        let (store, _) = makeStore(clockStart: clock)
+        store.handle(event("PreToolUse", tool: "Bash", extra: #""context_window":{"context_window_size":1000000},"#), responder: nil)
+        store.handle(event("PreToolUse", tool: "Bash", extra: #""agent_id":"a1","context_window":{"context_window_size":200000},"#), responder: nil)
+        store.handle(event("Stop"), responder: nil)
+        #expect(store.sessions["s1"]?.contextWindow == 1_000_000)
+        #expect(store.sessions["s1"]?.contextPercent == 8)
+    }
+
     @Test func oneSessionFinishingWhileAnotherWorksIsStillBusy() {
         let (store, _) = makeStore(clockStart: clock)
         store.handle(event("UserPromptSubmit", session: "s1"), responder: nil)

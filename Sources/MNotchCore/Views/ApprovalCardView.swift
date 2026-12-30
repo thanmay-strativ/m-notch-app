@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Permission card: Deny / Allow / Always. Risky commands turn red and need Touch ID.
+/// Permission card: Deny / Allow / Always. Risky commands turn red and have no Always.
 struct ApprovalCardView: View {
     let request: PendingRequest
     let session: Session?
@@ -19,7 +19,7 @@ struct ApprovalCardView: View {
                 CodeBlock(text: request.summary)
                 if let risk = request.risk {
                     Label {
-                        Text(verbatim: "risky: \(risk) · Touch ID to allow")
+                        Text(verbatim: "risky: \(risk)")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill")
                     }

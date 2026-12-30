@@ -56,6 +56,8 @@ final class Preferences {
     var character: CharacterDesign { didSet { save(character.rawValue, "character") } }
     var characterColor: CharacterColor { didSet { save(characterColor.rawValue, "characterColor") } }
     var outfit: Outfit { didSet { save(outfit.rawValue, "outfit") } }
+    /// Cats sometimes stroll along the menu bar.
+    var catStrolls: Bool { didSet { save(catStrolls, "catStrolls") } }
     var showGlow: Bool { didSet { save(showGlow, "showGlow") } }
     var showSessionStats: Bool { didSet { save(showSessionStats, "showSessionStats") } }
     var showPlanUsage: Bool { didSet { save(showPlanUsage, "showPlanUsage") } }
@@ -66,7 +68,6 @@ final class Preferences {
     var openOnFinish: Bool { didSet { save(openOnFinish, "openOnFinish") } }
     var quietWhenLooking: Bool { didSet { save(quietWhenLooking, "quietWhenLooking") } }
     var answerInNotch: Bool { didSet { save(answerInNotch, "answerInNotch") } }
-    var touchIdForRisky: Bool { didSet { save(touchIdForRisky, "touchIdForRisky") } }
     var raiseExactWindow: Bool { didSet { save(raiseExactWindow, "raiseExactWindow") } }
     var keepAwake: Bool { didSet { save(keepAwake, "keepAwake") } }
     var nudgeEnabled: Bool { didSet { save(nudgeEnabled, "nudgeEnabled") } }
@@ -97,9 +98,10 @@ final class Preferences {
         displayChoice = IslandDisplayChoice(rawValue: string("displayChoice")) ?? .followMouse
         launchAtLogin = bool("launchAtLogin", false)
         showCharacter = bool("showCharacter", true)
-        character = CharacterDesign.saved(string("character")) ?? .pip
+        character = CharacterDesign.saved(string("character")) ?? .mikan
         characterColor = CharacterColor.saved(string("characterColor")) ?? .terracotta
         outfit = Outfit(rawValue: string("outfit")) ?? .auto
+        catStrolls = bool("catStrolls", true)
         showGlow = bool("showGlow", true)
         showSessionStats = bool("showSessionStats", true)
         showPlanUsage = bool("showPlanUsage", true)
@@ -109,7 +111,6 @@ final class Preferences {
         openOnFinish = bool("openOnFinish", true)
         quietWhenLooking = bool("quietWhenLooking", true)
         answerInNotch = bool("answerInNotch", true)
-        touchIdForRisky = bool("touchIdForRisky", true)
         raiseExactWindow = bool("raiseExactWindow", false)
         keepAwake = bool("keepAwake", true)
         nudgeEnabled = bool("nudgeEnabled", true)

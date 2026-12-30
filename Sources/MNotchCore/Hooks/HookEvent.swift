@@ -51,6 +51,12 @@ public struct HookEvent: Sendable {
     public let notificationType: String?
     public let lastAssistantMessage: String?
     public let prompt: String?
+    /// StopFailure only, for example `rate_limit`.
+    public let errorType: String?
+    /// The main conversation's real window (Claude Code 2.1.345 and later); nil when a subagent sent the event.
+    public let contextWindowSize: Int?
+    /// Stop only: subagents and workflows still running, which will wake the session up again.
+    public let runningAgentCount: Int
     public let hints: HostHints
     public let isQuestionHook: Bool
 
@@ -71,6 +77,10 @@ public struct HookEvent: Sendable {
         self.notificationType = body["notification_type"]?.stringValue
         self.lastAssistantMessage = body["last_assistant_message"]?.stringValue
         self.prompt = body["prompt"]?.stringValue
+        self.errorType = body["error"]?.stringValue
+        self.contextWindowSize = body["agent_id"] == nil ? body["context_window"]?["context_window_size"]?.intValue : nil
+        self.runningAgentCount = (body["background_tasks"]?.arrayValue ?? [])
+            .filter { ["subagent", "workflow"].contains($0["type"]?.stringValue) }.count
         self.hints = hints
         self.isQuestionHook = isQuestionHook
     }

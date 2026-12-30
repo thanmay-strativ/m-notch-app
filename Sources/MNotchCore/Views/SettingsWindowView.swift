@@ -166,7 +166,8 @@ struct SettingsWindowView: View {
     }
 
     private func appearancePage(preferences: Bindable<Preferences>) -> some View {
-        Form {
+        let hasOwnCoat = self.preferences.character.ownCoat != nil
+        return Form {
             Section {
                 CharacterHero(design: self.preferences.character, color: self.preferences.characterColor, outfit: self.preferences.outfit)
             }
@@ -190,7 +191,15 @@ struct SettingsWindowView: View {
                     }
                 } label: {
                     Text("Color")
-                    Text(verbatim: self.preferences.characterColor.title)
+                    Text(verbatim: hasOwnCoat ? "\(self.preferences.character.title) has its own fur" : self.preferences.characterColor.title)
+                }
+                .disabled(hasOwnCoat)
+                if self.preferences.character.isCat {
+                    toggle("Goes for walks", "Every few minutes it leaves the notch for a slow stroll along the menu bar. Rest the pointer on it to pet it.",
+                           isOn: preferences.catStrolls)
+                    LabeledContent("See it now") {
+                        Button("Take a walk") { status.walkCat() }.disabled(!self.preferences.showCharacter)
+                    }
                 }
             }
             Section {
@@ -249,8 +258,6 @@ struct SettingsWindowView: View {
             }
             Section {
                 toggle("Answer in the notch", "Permissions, questions and plans show as cards", isOn: preferences.answerInNotch)
-                toggle("Touch ID for risky commands", "rm -rf, sudo, git push --force, DROP TABLE, writes to .env or outside the project",
-                       isOn: preferences.touchIdForRisky)
             } header: {
                 Text("Approvals")
             } footer: {

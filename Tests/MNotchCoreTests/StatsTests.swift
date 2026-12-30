@@ -27,7 +27,9 @@ struct StatusLineTests {
 
     @Test func formatsLikeTheStatusLine() {
         #expect(StatsFormat.tokens(465_000) == "465k")
-        #expect(StatsFormat.tokens(1_000_000) == "1000k")
+        #expect(StatsFormat.tokens(1_000_000) == "1M")
+        #expect(StatsFormat.tokens(1_500_000) == "1.5M")
+        #expect(StatsFormat.tokens(999_700) == "1M")
         #expect(StatsFormat.duration(65 * 60) == "1h 05m")
         #expect(StatsFormat.duration(4 * 86_400 + 12 * 3600) == "4d 12h")
         #expect(StatsFormat.duration(33 * 60) == "33m")

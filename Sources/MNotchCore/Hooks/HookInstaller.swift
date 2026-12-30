@@ -50,7 +50,7 @@ public enum HookInstaller {
     static let marker = "/m_notch/"
     static let quickTimeout = 10
     static let heldTimeout = 300
-    static let claudeQuickEvents = ["SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop"]
+    static let claudeQuickEvents = ["SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "StopFailure", "Interrupt"]
     static let codexEvents = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "PermissionRequest"]
 
     public static func plan(for target: HookTarget, port: UInt16, token: String, folder: String) throws -> HookInstallPlan {

@@ -231,7 +231,7 @@ struct StatusDot: View {
     }
 }
 
-/// "Opus 5.5 · ctx 465k/1000k · tools 150 · up 1h 05m", the numbers from the Claude status line.
+/// "Opus 5.5 · ctx 465k/1M · tools 150 · up 1h 05m", the numbers from the Claude status line.
 struct SessionStatsLine: View {
     let session: Session
 

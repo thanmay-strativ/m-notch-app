@@ -11,6 +11,10 @@ final class IslandModel {
     var hasNotch = true
     var botState: BotState = .idle
     var botHovered = false
+    /// The cat is on a walk (`CatStrollController`), so the island shows no character.
+    var isCatOut = false
+    /// The cat in the island, and the same one on its walks.
+    @ObservationIgnored let cat = CatPuppet()
     var openDiff: OpenDiff?
     var showingSettings = false
     var showingCalendar = false
@@ -156,6 +160,19 @@ enum IslandLayout {
             let top = contentTop(notchHeight: notchHeight)
             let centerY = min(top + 40, top + (islandSize.height - top) / 2)
             return BotPlacement(center: CGPoint(x: 42, y: centerY), diameter: 36, opacity: 1)
+        }
+    }
+
+    /// Where a cat stands: its feet on the lower edge of the small island, or beside the content of the open one.
+    /// `radius` is half its head; a whole cat is about three of them tall.
+    static func catPlacement(mode: IslandStateMachine.State, islandSize: CGSize, notchHeight: CGFloat) -> (feet: CGPoint, radius: CGFloat) {
+        let small = min(10, notchHeight * 0.305)
+        switch mode {
+        case .hidden: return (CGPoint(x: islandSize.width / 2, y: notchHeight - 2), small)
+        case .compact: return (CGPoint(x: 40, y: notchHeight - 2), small)
+        case .expanded:
+            let bot = botPlacement(mode: mode, islandSize: islandSize, notchHeight: notchHeight, hasNotch: true)
+            return (CGPoint(x: bot.center.x + 2, y: bot.center.y + 32), 20)
         }
     }
 

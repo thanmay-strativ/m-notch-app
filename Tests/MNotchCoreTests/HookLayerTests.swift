@@ -41,18 +41,19 @@ struct HookReplyTests {
         #expect(reply.contains(#""behavior":"allow""#))
     }
 
-    @Test func multiSelectAnswersAreAListAndSingleSelectAString() throws {
+    @Test func multiSelectAnswersAreOneJoinedStringAndOtherInputFieldsSurvive() throws {
         let toolInput = try #require(JSONValue.decode(Data(#"""
         {"questions":[
           {"question":"Which colors?","header":"Colors","multiSelect":true,"options":[{"label":"Red"},{"label":"Blue"},{"label":"Green"}]},
           {"question":"Which size?","header":"Size","multiSelect":false,"options":[{"label":"Small"},{"label":"Large"}]}
-        ]}
+        ],"metadata":{"source":"plan"}}
         """#.utf8)))
         let question = try #require(AskQuestion.parse(toolInput: toolInput))
         let answers = AskQuestion.buildAnswers(questions: question.questions, selections: [["Red", "Green"], ["Large"]])
-        #expect(answers["Which colors?"] == .array([.string("Red"), .string("Green")]))
+        #expect(answers["Which colors?"] == .string("Red, Green"))
         #expect(answers["Which size?"] == .string("Large"))
-        let reply = text(HookReply.answers(questions: toolInput["questions"]!, answers: answers))
+        let reply = text(HookReply.answers(toolInput: toolInput, answers: answers))
+        #expect(reply.contains(#""metadata":{"source":"plan"}"#))
         #expect(reply.contains(#""permissionDecision":"allow""#))
         #expect(reply.contains(#""hookEventName":"PreToolUse""#))
     }

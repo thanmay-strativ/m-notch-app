@@ -175,19 +175,19 @@ struct CompactHoldPreferenceTests {
 
 @MainActor
 struct CharacterPreferenceTests {
-    @Test func newInstallsStartWithPipAndAPickIsSaved() throws {
+    @Test func newInstallsStartWithMikanAndAPickIsSaved() throws {
         let suiteName = "m_notch-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        #expect(Preferences(defaults: defaults).character == .pip)
+        #expect(Preferences(defaults: defaults).character == .mikan)
         Preferences(defaults: defaults).character = .neko
         #expect(Preferences(defaults: defaults).character == .neko)
         defaults.set("dragon", forKey: "character")
-        #expect(Preferences(defaults: defaults).character == .pip)
+        #expect(Preferences(defaults: defaults).character == .mikan)
     }
 
     @Test func everyCharacterIsOurOwnDesignAndClassicBecameMomo() {
-        #expect(CharacterDesign.allCases.map(\.rawValue) == ["pip", "neko", "bun", "boo", "beep", "momo"])
+        #expect(CharacterDesign.allCases.map(\.rawValue) == ["pip", "neko", "bun", "boo", "beep", "momo", "mikan", "sumi", "miso", "hana"])
         #expect(CharacterDesign.saved("classic") == .momo)
         #expect(CharacterDesign.saved("neko") == .neko && CharacterDesign.saved("mochi") == nil)
         #expect(CharacterDesign.momo.hasHeadPart && CharacterDesign.momo.hasSparkleEyes)
@@ -195,9 +195,14 @@ struct CharacterPreferenceTests {
 
     @Test func charactersHaveTheirOwnFaceNotMochis() {
         let withIris = CharacterDesign.allCases.filter { $0.iris != nil }
-        #expect(withIris == [.pip, .neko, .bun, .boo, .momo])
+        #expect(withIris == [.pip, .neko, .bun, .boo, .momo, .mikan, .sumi, .miso, .hana])
         #expect(CharacterDesign.allCases.filter { $0.restingBlush > 0 } == [.bun])
         #expect(Set(CharacterDesign.allCases.map { "\($0.bodyScale.width)x\($0.bodyScale.height)" }).count >= 5)
+    }
+
+    @Test func theNewCatsWearTheirOwnFurAndNekoTheChosenColor() {
+        #expect(CharacterDesign.allCases.filter(\.isCat) == [.neko, .mikan, .sumi, .miso, .hana])
+        #expect(CharacterDesign.allCases.filter { $0.ownCoat != nil } == [.mikan, .sumi, .miso, .hana])
     }
 
     @MainActor
