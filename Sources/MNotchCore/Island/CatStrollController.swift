@@ -29,7 +29,7 @@ struct CatStrollView: View {
             _ = frame // Captured on purpose: SwiftUI redraws a canvas only when something in its closure changed.
             var floor = context
             floor.translateBy(x: feet.x - corner.x, y: feet.y - corner.y)
-            puppet.draw(floor, radius: radius, hasReflection: true)
+            puppet.draw(floor, radius: radius, hasReflection: true, isOnDesktop: true)
         }
         .frame(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up) + 1)
         .offset(x: corner.x, y: corner.y)

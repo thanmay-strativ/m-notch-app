@@ -154,6 +154,31 @@ struct CatWalkTests {
         }
     }
 
+    /// The strip under the paws belongs to the wallpaper while the small cat walks.
+    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil)) func aSmallCatOnTheDesktopLeavesTheWallpaperClean() throws {
+        let puppet = CatPuppet()
+        puppet.isGuided = true
+        puppet.magicStyle = .aurora
+        puppet.begin(.walk)
+        for _ in 0..<60 { puppet.update(radius: 10, look: .zero, advancing: 1.0 / 60) }
+        func touched(isOnDesktop: Bool) throws -> Int {
+            let renderer = ImageRenderer(content: Canvas { context, _ in
+                var floor = context
+                floor.translateBy(x: 30, y: 43)
+                puppet.draw(floor, radius: 10, hasReflection: true, isOnDesktop: isOnDesktop)
+            }.frame(width: 60, height: 50))
+            let image = try #require(renderer.cgImage)
+            let space = CGColorSpaceCreateDeviceRGB()
+            let pixels = try #require(CGContext(data: nil, width: 60, height: 50, bitsPerComponent: 8, bytesPerRow: 240, space: space,
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            pixels.draw(image, in: CGRect(x: 0, y: 0, width: 60, height: 50))
+            let bytes = try #require(pixels.data).assumingMemoryBound(to: UInt8.self)
+            return (45..<50).reduce(0) { count, row in count + (0..<60).filter { bytes[row * 240 + $0 * 4 + 3] > 8 }.count }
+        }
+        #expect(try touched(isOnDesktop: false) > 20)
+        #expect(try touched(isOnDesktop: true) == 0)
+    }
+
     @MainActor @Test func autoMagicChangesByItselfAndNeverRepeats() {
         let puppet = CatPuppet()
         puppet.isGuided = true

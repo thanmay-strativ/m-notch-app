@@ -395,6 +395,7 @@ Header set used by the installer: `Authorization`, `X-Term: $TERM_PROGRAM`, `X-E
 - **Clicks (`CatSpells.swift`, replaces the click reactions):** a wave of light on the floor at once, then a random `CatSpell`: firework, butterflies, levitate, vanish, hearts or starfall. Three clicks within 1.7 s cast firework, hearts and butterflies together. The dizzy state and its spiral eyes are gone. With Reduce Motion a click only makes hearts and happy eyes.
 - **Face and fur share one moment (`CatPuppet.Moment`):** the pose, paws and face are saved with each fur picture and drawn from it, because `play` shows fur prepared a frame or more earlier. A resting cat runs at 30 frames a second (20 asleep), a moving one at up to 60.
 - **A raised paw is the real front leg (`BotEngine.raisedLeg`):** shoulder, elbow and paw with bones of a fixed length, drawn with the rest of the body. The separate arm picture over the face is gone. A spring lifts it and puts it down, and its goals stay beside or under the chin.
+- **Clean wallpaper (`isOnDesktop`):** on walks and while roaming the cat has no aura, moon halo, aurora, wind trail, comets or dust. Shadow, reflection and lights fade in only above a radius of 14 points: on the small cat they are specks of a pixel or two. Hearts stay.
 - **Hidden main menu (`MNotchApp.shortcutsMenu`):** gives the settings window and text fields ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⌘W, ⌘M and ⌘Q.
 
 ### Open items

@@ -586,36 +586,44 @@ final class CatPuppet: ObservableObject {
 
     /// Draws this very moment and waits for its fur. For the walks, where the window moves along with the cat, and for
     /// still pictures. The origin is between the paws, on the floor.
-    func draw(_ context: GraphicsContext, radius: CGFloat, hasReflection: Bool = false) {
+    func draw(_ context: GraphicsContext, radius: CGFloat, hasReflection: Bool = false, isOnDesktop: Bool = false) {
         let patience = lastPicture == nil ? 1 : 0.012
         collectFur(patience: patience)
         if render == nil {
             startFur(origin: CGPoint(x: context.transform.tx, y: context.transform.ty), scale: context.environment.displayScale, radius: radius)
             collectFur(patience: patience)
         }
-        paint(context, radius: radius, hasReflection: hasReflection)
+        paint(context, radius: radius, hasReflection: hasReflection, isOnDesktop: isOnDesktop)
     }
 
-    /// This moment, with the fur that is there.
-    func paint(_ context: GraphicsContext, radius: CGFloat, hasReflection: Bool) {
+    /// This moment, with the fur that is there. On the desktop there is no backdrop of its own behind the cat: pale glows
+    /// there look like broken pixels on the wallpaper. Shadow, reflection and lights show only on a big cat: on a small one
+    /// they are specks of a pixel or two.
+    func paint(_ context: GraphicsContext, radius: CGFloat, hasReflection: Bool, isOnDesktop: Bool = false) {
         let ahead = moment
         if let shownMoment { moment = shownMoment }
         defer { moment = ahead }
         let shown = pose.walking(distance: walked, amount: gait)
         let picture = lastPicture
-        engine.drawFloorShadow(context, pose: shown, radius: radius, facing: facing, strength: max(0.15, 1 - lift * 0.6))
-        drawAura(context, radius: radius)
-        if hasReflection { drawReflection(context, pose: shown, radius: radius, picture: picture) }
+        let ground = isOnDesktop ? smooth((radius - 14) / 20) : 1
+        if ground > 0 {
+            var floor = context
+            floor.opacity *= Double(ground)
+            engine.drawFloorShadow(floor, pose: shown, radius: radius, facing: facing, strength: max(0.15, 1 - lift * 0.6))
+            if !isOnDesktop { drawAura(context, radius: radius) }
+            if hasReflection { drawReflection(floor, pose: shown, radius: radius, picture: picture) }
+        }
         engine.drawLaptop(context, radius: radius, facing: facing, amount: typing, light: Color(hex: "#7CC7FF"))
         func drawMotes(_ kinds: [CatMote.Kind]) {
             for mote in motes where kinds.contains(mote.kind) { mote.draw(context, at: CGPoint(x: mote.position.x - position, y: -mote.position.y)) }
         }
         let time = CGFloat(clock)
         func drawLights(isFront: Bool) {
-            guard isMagical else { return }
+            guard isMagical, ground > 0 else { return }
             var lights = context
-            lights.opacity *= styleStrength
-            style.drawLights(lights, radius: radius, time: time, isFront: isFront)
+            lights.opacity *= styleStrength * Double(ground)
+            style.drawLights(lights, radius: radius, time: time, isFront: isFront, isOnDesktop: isOnDesktop)
+            guard !isOnDesktop else { return }
             if !isFront { style.drawTrail(context, radius: radius, time: time, facing: facing, strength: gait * 0.7) }
             style.drawComets(context, radius: radius, time: time, strength: magic, isFront: isFront)
         }
@@ -625,9 +633,9 @@ final class CatPuppet: ObservableObject {
         drawLights(isFront: false)
         drawSpells(isFront: false)
         CatSpell.drawTouch(context, radius: radius, age: CGFloat(clock - touchedAt), colors: spellColors)
-        drawMotes([.dust])
+        if !isOnDesktop { drawMotes([.dust]) }
         drawCat(context, pose: shown, radius: radius, picture: picture)
-        drawMotes([.light, .heart])
+        drawMotes(ground > 0 ? [.light, .heart] : [.heart])
         drawLights(isFront: true)
         drawSpells(isFront: true)
         if let butterfly {
@@ -710,7 +718,7 @@ final class CatPuppet: ObservableObject {
         let area = CGRect(x: -radius * 3, y: 0, width: radius * 6, height: depth)
         var mirror = context
         mirror.clip(to: Path(area))
-        mirror.opacity = 0.42
+        mirror.opacity *= 0.42
         mirror.drawLayer { layer in
             var flipped = layer
             flipped.scaleBy(x: 1, y: -1)

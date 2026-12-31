@@ -72,8 +72,9 @@ enum CatMagic: String, CaseIterable, Sendable {
         light.fill(Path(ellipseIn: CGRect(x: center.x - core, y: center.y - core, width: core * 2, height: core * 2)), with: .color(.white))
     }
 
-    /// The lights that are always there. `isFront` picks the ones before or behind the cat.
-    func drawLights(_ context: GraphicsContext, radius: CGFloat, time: CGFloat, isFront: Bool) {
+    /// The lights that are always there. `isFront` picks the ones before or behind the cat. The wide
+    /// glows of moon and aurora stay off the desktop.
+    func drawLights(_ context: GraphicsContext, radius: CGFloat, time: CGFloat, isFront: Bool, isOnDesktop: Bool = false) {
         func light(_ x: CGFloat, _ y: CGFloat, size: CGFloat, color: Int, opacity: CGFloat) {
             Self.drawLight(context, at: CGPoint(x: x * radius, y: -y * radius), size: size * radius, color: colors[color % colors.count], opacity: opacity)
         }
@@ -107,8 +108,8 @@ enum CatMagic: String, CaseIterable, Sendable {
                 return
             }
             let center = CGPoint(x: -1.75 * radius, y: -(2.75 + 0.07 * sin(time * 0.8)) * radius), size = 0.3 * radius
-            context.fill(Path(ellipseIn: CGRect(x: center.x - size * 3, y: center.y - size * 3, width: size * 6, height: size * 6)),
-                         with: .radialGradient(Gradient(colors: [colors[0].opacity(0.45), colors[0].opacity(0)]), center: center, startRadius: 0, endRadius: size * 3))
+            if !isOnDesktop { context.fill(Path(ellipseIn: CGRect(x: center.x - size * 3, y: center.y - size * 3, width: size * 6, height: size * 6)),
+                         with: .radialGradient(Gradient(colors: [colors[0].opacity(0.45), colors[0].opacity(0)]), center: center, startRadius: 0, endRadius: size * 3)) }
             func disc(_ middle: CGPoint, _ reach: CGFloat) -> Path { Path(ellipseIn: CGRect(x: middle.x - reach, y: middle.y - reach, width: reach * 2, height: reach * 2)) }
             let crescent = disc(center, size).subtracting(disc(CGPoint(x: center.x + size * 0.5, y: center.y - size * 0.22), size * 0.86))
             context.fill(crescent, with: .color(Self.moon))
@@ -121,6 +122,7 @@ enum CatMagic: String, CaseIterable, Sendable {
                 }
                 return
             }
+            guard !isOnDesktop else { return }
             // Two curtains of soft upright rays. Every ray fades out at both ends, so nothing has an edge.
             for curtain in 0..<2 {
                 let phase = CGFloat(curtain) * 2.3
