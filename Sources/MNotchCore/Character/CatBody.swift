@@ -1,15 +1,16 @@
 import QuartzCore
+import simd
 import SwiftUI
 
 /// Where every part of a cat is, in head radii. The origin is on the floor under the cat, y grows down, and the cat
 /// faces right. The body is a bean made of a chest and a hip circle, so it bends when the two move apart. Nothing ever
 /// jumps to a pose: each part is on its own spring, so the head arrives after the body and the tail after both.
 struct CatPose {
-    var chest = CGPoint(x: 0.42, y: -0.96)
-    var chestRadius: CGFloat = 0.42
-    var hip = CGPoint(x: -0.86, y: -0.94)
-    var hipRadius: CGFloat = 0.41
-    var head = CGPoint(x: 0.8, y: -1.8)
+    var chest = CGPoint(x: 0.4, y: -0.86)
+    var chestRadius: CGFloat = 0.53
+    var hip = CGPoint(x: -0.76, y: -0.86)
+    var hipRadius: CGFloat = 0.59
+    var head = CGPoint(x: 0.78, y: -1.74)
     var frontNear = CGPoint(x: 0.62, y: 0), frontFar = CGPoint(x: 0.92, y: 0)
     var backNear = CGPoint(x: -0.92, y: 0), backFar = CGPoint(x: -0.6, y: 0)
     /// The folded hind leg of a sitting or lying cat.
@@ -20,24 +21,24 @@ struct CatPose {
     var tailCurl: CGFloat = 1.15
 
     static let standing = CatPose()
-    static let sitting = CatPose(chest: CGPoint(x: 0.25, y: -1.12), chestRadius: 0.43, hip: CGPoint(x: -0.3, y: -0.52), hipRadius: 0.46,
-                                 head: CGPoint(x: 0.4, y: -1.9), frontNear: CGPoint(x: 0.6, y: 0), frontFar: CGPoint(x: 0.86, y: 0),
-                                 backNear: CGPoint(x: 0.2, y: 0), backFar: CGPoint(x: 0.4, y: 0), haunch: 1, tailStart: 3.4, tailCurl: 1.5)
-    static let typing = CatPose(chest: CGPoint(x: 0.28, y: -1.08), chestRadius: 0.43, hip: CGPoint(x: -0.3, y: -0.52), hipRadius: 0.46,
-                                head: CGPoint(x: 0.5, y: -1.84), frontNear: CGPoint(x: 1.16, y: -0.18), frontFar: CGPoint(x: 1.44, y: -0.18),
-                                backNear: CGPoint(x: 0.2, y: 0), backFar: CGPoint(x: 0.4, y: 0), haunch: 1, tailStart: 3.4, tailCurl: 1.5)
-    static let loafing = CatPose(chest: CGPoint(x: 0.35, y: -0.5), chestRadius: 0.41, hip: CGPoint(x: -0.7, y: -0.46), hipRadius: 0.4,
-                                 head: CGPoint(x: 0.74, y: -0.94), frontNear: CGPoint(x: 0.6, y: 0), frontFar: CGPoint(x: 0.9, y: 0),
+    static let sitting = CatPose(chest: CGPoint(x: 0.18, y: -1.0), chestRadius: 0.55, hip: CGPoint(x: -0.26, y: -0.67), hipRadius: 0.69,
+                                 head: CGPoint(x: 0.36, y: -1.88), frontNear: CGPoint(x: 0.6, y: 0), frontFar: CGPoint(x: 0.88, y: 0),
+                                 backNear: CGPoint(x: 0.24, y: 0), backFar: CGPoint(x: 0.44, y: 0), haunch: 1, tailStart: 3.4, tailCurl: 1.5)
+    static let typing = CatPose(chest: CGPoint(x: 0.22, y: -0.98), chestRadius: 0.55, hip: CGPoint(x: -0.26, y: -0.67), hipRadius: 0.69,
+                                head: CGPoint(x: 0.46, y: -1.82), frontNear: CGPoint(x: 1.16, y: -0.18), frontFar: CGPoint(x: 1.44, y: -0.18),
+                                backNear: CGPoint(x: 0.24, y: 0), backFar: CGPoint(x: 0.44, y: 0), haunch: 1, tailStart: 3.4, tailCurl: 1.5)
+    static let loafing = CatPose(chest: CGPoint(x: 0.3, y: -0.52), chestRadius: 0.5, hip: CGPoint(x: -0.62, y: -0.55), hipRadius: 0.55,
+                                 head: CGPoint(x: 0.72, y: -1.0), frontNear: CGPoint(x: 0.6, y: 0), frontFar: CGPoint(x: 0.9, y: 0),
                                  backNear: CGPoint(x: -0.6, y: 0), backFar: CGPoint(x: -0.4, y: 0), haunch: 0.7, legs: 0, tailStart: 3.2, tailCurl: 1.5)
-    static let stretching = CatPose(chest: CGPoint(x: 0.7, y: -0.55), chestRadius: 0.41, hip: CGPoint(x: -0.9, y: -1.1), hipRadius: 0.4,
-                                    head: CGPoint(x: 1.1, y: -1.0), frontNear: CGPoint(x: 1.4, y: 0), frontFar: CGPoint(x: 1.7, y: 0),
-                                    backNear: CGPoint(x: -0.98, y: 0), backFar: CGPoint(x: -0.66, y: 0), tailStart: 4.3, tailCurl: 1)
-    static let crouching = CatPose(chest: CGPoint(x: 0.55, y: -0.7), chestRadius: 0.43, hip: CGPoint(x: -0.9, y: -0.68), hipRadius: 0.41,
-                                   head: CGPoint(x: 0.9, y: -1.5), tailStart: 3.7, tailCurl: 0.8)
+    static let stretching = CatPose(chest: CGPoint(x: 0.66, y: -0.6), chestRadius: 0.47, hip: CGPoint(x: -0.84, y: -1.0), hipRadius: 0.52,
+                                    head: CGPoint(x: 1.08, y: -1.06), frontNear: CGPoint(x: 1.4, y: 0), frontFar: CGPoint(x: 1.7, y: 0),
+                                    backNear: CGPoint(x: -0.94, y: 0), backFar: CGPoint(x: -0.62, y: 0), tailStart: 4.3, tailCurl: 1)
+    static let crouching = CatPose(chest: CGPoint(x: 0.52, y: -0.68), chestRadius: 0.5, hip: CGPoint(x: -0.82, y: -0.7), hipRadius: 0.54,
+                                   head: CGPoint(x: 0.88, y: -1.5), tailStart: 3.7, tailCurl: 0.8)
     /// Startled: back up, toes together.
-    static let arched = CatPose(chest: CGPoint(x: 0.35, y: -1.16), chestRadius: 0.41, hip: CGPoint(x: -0.6, y: -1.16), hipRadius: 0.4,
-                                head: CGPoint(x: 0.78, y: -1.7), frontNear: CGPoint(x: 0.3, y: 0), frontFar: CGPoint(x: 0.56, y: 0),
-                                backNear: CGPoint(x: -0.62, y: 0), backFar: CGPoint(x: -0.36, y: 0), tailStart: 4.4, tailCurl: 0.3)
+    static let arched = CatPose(chest: CGPoint(x: 0.34, y: -1.04), chestRadius: 0.48, hip: CGPoint(x: -0.56, y: -1.06), hipRadius: 0.51,
+                                head: CGPoint(x: 0.76, y: -1.68), frontNear: CGPoint(x: 0.3, y: 0), frontFar: CGPoint(x: 0.56, y: 0),
+                                backNear: CGPoint(x: -0.6, y: 0), backFar: CGPoint(x: -0.34, y: 0), tailStart: 4.4, tailCurl: 0.3)
 
     /// Stiffness and damping per part. Lower damping lets a part overshoot a little and settle.
     private static let springs: [(path: WritableKeyPath<CatPose, CGFloat> & Sendable, stiffness: CGFloat, damping: CGFloat)] = [
@@ -100,18 +101,15 @@ struct CatPose {
 }
 
 /// One rendered cat, and where its picture goes around the point between its paws.
-struct CatPictures {
+struct CatPicture {
     let body: CGImage
-    let arm: CGImage?
+    /// In head radii around the point between the paws, so a cat that grows keeps its picture until the next one.
     let area: CGRect
 }
 
 extension BotEngine {
-    /// How thick a drawn cat's outline is: a pixel at least, however small the cat.
-    func catOutline(radius: CGFloat) -> CGFloat { max(radius * 0.04, 0.85 / cat.pixelScale) }
-
     /// The cat as the renderer sees it: the pose turned into round 3D parts. Canvas y grows down, there it grows up.
-    func catFrame(pose: CatPose, facing: CGFloat, raisedPaw: CGPoint?, swing: CGFloat, sway: CGFloat, detail: CGFloat) -> CatFrame {
+    func catFrame(pose: CatPose, facing: CGFloat, raisedPaw: SIMD3<Double>?, swing: CGFloat, sway: CGFloat, detail: CGFloat, pawReach: CGFloat = 1) -> CatFrame {
         var frame = CatFrame()
         func point(_ x: CGFloat, _ y: CGFloat, _ z: CGFloat, _ w: CGFloat = 0) -> SIMD4<Float> { CatFrame.point(x, y, z, w) }
         // Turned a little toward the viewer even in profile, and all the way through the front in a turn.
@@ -131,17 +129,16 @@ extension BotEngine {
             let joint = CGPoint(x: body.x + max(-0.3, min(0.3, (foot.x - body.x) * 0.45)), y: body.y - size * 0.35)
             let bend = (isBack ? 0.09 : -0.05) + foot.y * (isBack ? 0.55 : 0.35)
             let knee = CGPoint(x: (joint.x + foot.x) / 2 + bend, y: max(0.18, (joint.y + foot.y) / 2 + 0.04 + foot.y * 0.2))
-            return [point(joint.x, joint.y, side * 0.2, isBack ? 0.24 : 0.2), point(knee.x, knee.y, side * 0.21, isBack ? 0.17 : 0.15), point(foot.x, foot.y, side * 0.21)]
+            return [point(joint.x, joint.y, side * 0.24, isBack ? 0.28 : 0.24), point(knee.x, knee.y, side * 0.25, isBack ? 0.2 : 0.18), point(foot.x, foot.y, side * 0.25)]
         }
-        // In the picture of the body a raised near paw is only tucked in: it is drawn over the face later.
-        let near = raisedPaw == nil ? pose.frontNear : CGPoint(x: pose.chest.x, y: pose.chest.y + 0.3)
+        var frontNear = leg(pose.frontNear, from: chest, size: pose.chestRadius, side: 1, isBack: false)
+        if let raisedPaw, pawReach > 0 {
+            let arm = raisedLeg(standing: frontNear, toward: point(raisedPaw.x * sx, -raisedPaw.y * sy, raisedPaw.z), reach: Float(pawReach))
+            for joint in 0..<3 { frontNear[joint] = SIMD4(arm[joint], frontNear[joint].w) }
+            frame.size.z = Float(min(1, pawReach))
+        }
         frame.legs = leg(pose.backNear, from: hip, size: pose.hipRadius, side: 1, isBack: true) + leg(pose.backFar, from: hip, size: pose.hipRadius, side: -1, isBack: true)
-            + leg(near, from: chest, size: pose.chestRadius, side: 1, isBack: false) + leg(pose.frontFar, from: chest, size: pose.chestRadius, side: -1, isBack: false)
-        if let raisedPaw {
-            let shoulder = CGPoint(x: chest.x + 0.2, y: chest.y - 0.02), paw = CGPoint(x: raisedPaw.x * sx, y: -raisedPaw.y * sy)
-            let elbow = CGPoint(x: (shoulder.x + paw.x) / 2 + 0.12, y: (shoulder.y + paw.y) / 2 - 0.2)
-            frame.arm = [point(shoulder.x, shoulder.y, 0.5), point(elbow.x, elbow.y, 0.85), point(paw.x, paw.y, 1.05)]
-        }
+            + frontNear + leg(pose.frontFar, from: chest, size: pose.chestRadius, side: -1, isBack: false)
 
         cat.tail.start = pose.tailStart
         cat.tail.curl = pose.tailCurl
@@ -150,47 +147,60 @@ extension BotEngine {
         frame.tail = spine.enumerated().map { index, joint in
             let along = CGFloat(index) / 16
             return point(joint.x * sx, -joint.y * sy, sway * (1 - along) + sin(cat.tailPhase * 0.7 - along * 2) * 0.3 * along,
-                         0.085 * (1 + 0.35 * sin(along * .pi)) * (1 + (cat.tail.puff - 1) * 0.8))
+                         0.115 * (1 + 0.35 * sin(along * .pi)) * (1 + (cat.tail.puff - 1) * 0.8))
         }
 
-        let width = 1.14 * design.bodyScale.width * sx, height = 0.88 * design.bodyScale.height * sy
+        let size = headSize(radius: 1), width = size.rx * sx, height = size.ry * sy
         let headCenter = CGPoint(x: pose.head.x * facing + ox, y: -(pose.head.y * sy + oy))
         let depth = 0.14 + pose.head.x * toward * 0.6
         frame.head = point(headCenter.x, headCenter.y, depth, tilt)
         let head = MochiH(R: 1, yaw: yaw, pitch: pitch, physDx: physDx, physDy: physDy)
         frame.headShape = point(width, height, yaw, head.view + pitch * 0.4)
         let snout = MochiConst.eyeP + pitch - 0.5
-        frame.muzzle = point(sin(yaw) * cos(snout) * width, sin(snout) * height, cos(yaw) * cos(snout) * 0.86, 0.17 + 0.03 * (1 - detail))
+        frame.muzzle = point(sin(yaw) * cos(snout) * width, sin(snout) * height, cos(yaw) * cos(snout) * 0.86, 0.235 + 0.01 * (1 - detail))
         let lean = [-1, 1].map { catEarLean(side: $0, head: head) }
         frame.ears = point(lean[0], lean[1], 1 - max(0, cat.earsBack) * 0.22 - physDy * 0.12, CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 1000)))
-        frame.size.w = showsHeadPart ? 1 : 0
+        frame.size.w = showsEars ? 1 : 0
 
-        if design.coat.collar != nil {
-            let neck = CGPoint(x: (pose.head.x - 0.06) * facing, y: max(0.34, headCenter.y - 0.82))
-            frame.neck = point(neck.x, neck.y, depth - 0.12, 0.5)
-            frame.bell = point(neck.x + (0.1 + swing * 0.35) * facing, neck.y - 0.17, depth + 0.5, 0.13)
-        }
+        let neck = CGPoint(x: (pose.head.x - 0.06) * facing, y: max(0.34, headCenter.y - 0.88))
+        frame.neck = point(neck.x, neck.y, depth + 0.04, 0.86)
+        frame.bell = point(neck.x + (0.12 + swing * 0.35) * facing, neck.y - 0.24, depth + 0.94, 0.155)
         frame.colors = cat.furColors
         return frame
     }
 
-    /// Draws the whole cat: the furry body and head, the live face over them, and a raised paw over the face.
-    /// `context` has its origin on the floor. `raisedPaw` is where the near front paw is while it washes, waves or bats.
-    func drawFullCat(_ context: GraphicsContext, pose: CatPose, radius: CGFloat, facing: CGFloat, raisedPaw: CGPoint?, pictures: CatPictures?) {
-        if cat.hasBody && pictures == nil { return }
-        if let pictures { context.draw(Image(decorative: pictures.body, scale: 1), in: pictures.area) }
+    /// The near front leg on its way up: shoulder, elbow and paw. At reach 0 it is exactly the standing leg. Its two bones
+    /// keep their length, so it bends at the elbow and never stretches: a paw sent too far away stops where the leg ends.
+    func raisedLeg(standing: [SIMD4<Float>], toward goal: SIMD4<Float>, reach: Float) -> [SIMD3<Float>] {
+        func place(_ joint: SIMD4<Float>) -> SIMD3<Float> { SIMD3(joint.x, joint.y, joint.z) }
+        let bone: Float = 0.54
+        let shoulder = place(standing[0]) + SIMD3(0.06, 0.12, 0.12) * reach
+        var way = place(standing[2]) + (place(goal) - place(standing[2])) * reach - shoulder
+        let longest = max(simd_length(place(standing[2]) - place(standing[0])), bone * 1.94)
+        if simd_length(way) > longest { way = simd_normalize(way) * longest }
+        let direction = simd_normalize(way), half = simd_length(way) / 2
+        // The elbow hangs below the line from shoulder to paw.
+        let down = SIMD3<Float>(0.25, -1, 0.15)
+        let below = simd_normalize(down - direction * simd_dot(down, direction))
+        let elbow = shoulder + way / 2 + below * (max(0, bone * bone - half * half)).squareRoot()
+        return [shoulder, simd_mix(place(standing[1]), elbow, SIMD3(repeating: min(1, reach))), shoulder + way]
+    }
+
+    /// Draws the whole cat: the furry body and head, the toe beans of a raised paw, and the live face.
+    /// `context` has its origin on the floor.
+    func drawFullCat(_ context: GraphicsContext, pose: CatPose, radius: CGFloat, facing: CGFloat, paw: SIMD4<Float>?, picture: CatPicture?) {
+        guard let picture else { return }
+        let area = picture.area.applying(CGAffineTransform(scaleX: radius, y: radius))
+        context.draw(Image(decorative: picture.body, scale: 1), in: area)
         let canvas = CGSize(width: radius / 0.3, height: radius / 0.3)
         let center = bodyCenter(size: canvas)
         var headContext = context
         headContext.translateBy(x: pose.head.x * radius * facing - center.x + ox * radius, y: pose.head.y * sy * radius - center.y + oy * radius)
         render(context: headContext, size: canvas)
-        if let pictures, let arm = pictures.arm {
-            context.draw(Image(decorative: arm, scale: 1), in: pictures.area)
-            if let raisedPaw, raisedPaw.y < pose.chest.y + 0.1, radius * cat.pixelScale > 14 {
-                var side = context
-                side.scaleBy(x: facing < 0 ? -1 : 1, y: 1)
-                drawBeans(side, at: CGPoint(x: (raisedPaw.x * 0.93 - 0.36) * radius, y: (raisedPaw.y + 0.13) * radius), radius: radius)
-            }
+        if let paw, paw.w > 0.5, radius * cat.pixelScale > 14 {
+            var front = context
+            front.opacity *= Double(paw.w * 2 - 1)
+            drawBeans(front, at: CGPoint(x: CGFloat(paw.x) * radius, y: CGFloat(paw.y) * radius), radius: radius)
         }
     }
 
@@ -228,7 +238,8 @@ extension BotEngine {
     }
 
     /// The butterfly a sitting cat tries to catch. Position in the same space as `drawFullCat`.
-    func drawButterfly(_ context: GraphicsContext, at center: CGPoint, size: CGFloat, time: CGFloat) {
+    static func drawButterfly(_ context: GraphicsContext, at center: CGPoint, size: CGFloat, time: CGFloat, colors: [Color]) {
+        CatMagic.drawLight(context, at: center, size: size, color: colors[0], opacity: 0.6)
         var insect = context
         insect.translateBy(x: center.x, y: center.y)
         insect.rotate(by: .radians(sin(time * 2.3) * 0.35))
@@ -236,8 +247,8 @@ extension BotEngine {
         for side: CGFloat in [-1, 1] {
             var wing = insect
             wing.scaleBy(x: side * flap, y: 1)
-            wing.fill(Path(ellipseIn: CGRect(x: 0, y: -size, width: size, height: size * 1.05)), with: .color(Color(hex: "#8FD3FF")))
-            wing.fill(Path(ellipseIn: CGRect(x: 0, y: -size * 0.1, width: size * 0.72, height: size * 0.75)), with: .color(Color(hex: "#C9A7FF")))
+            wing.fill(Path(ellipseIn: CGRect(x: 0, y: -size, width: size, height: size * 1.05)), with: .color(colors[0]))
+            wing.fill(Path(ellipseIn: CGRect(x: 0, y: -size * 0.1, width: size * 0.72, height: size * 0.75)), with: .color(colors[1 % colors.count].mixed(with: .white, 0.35)))
         }
         insect.fill(Path(roundedRect: CGRect(x: -size * 0.09, y: -size * 0.6, width: size * 0.18, height: size * 1.1), cornerRadius: size * 0.09),
                     with: .color(Color(hex: "#3D3550")))

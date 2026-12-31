@@ -49,7 +49,7 @@ Sources/MNotchCore/
   App/        AppDelegate, MenuBarController
   Island/     IslandPanel, IslandGeometry, IslandStateMachine, IslandShape, IslandRootView, IslandController
   Views/      SessionListView, SessionRowView, ApprovalCardView, QuestionCardView, DiffView, PlanView
-  Character/  BotEngine, BotCanvasView (copied from coucou, trimmed, recolored)
+  Character/  BotEngine (copied from coucou, trimmed), the cats
   Hooks/      HookServer, HTTPMessage, HookPayload, HookReply, HookInstaller, SettingsFileWriter
   Sessions/   Session, SessionStore, PendingRequest
   Features/   IDEJump, ProjectRoot, KeepAwake, RiskGuard, HotKeys, ContextMeter, LineDiff, QuietMode
@@ -102,7 +102,7 @@ Transitions:
 - session finished: compact for 5.2 s with a happy character jump, unless quiet mode applies.
 - There is no Esc and no click-to-close (clicks in the open island belong to its buttons). The panel never takes keyboard focus (`becomesKeyOnlyIfNeeded`), so clicking Allow never steals typing from the IDE. The open island folds 15 s after the pointer leaves, or 1 s after the last request is answered.
 
-### Animation (copied exactly from coucou)
+### Animation (copied exactly from coucou; open, close, content and button timing were replaced in section 17)
 
 - Open: `.spring(response: 0.5, dampingFraction: 0.72)`.
 - Close: `.timingCurve(0.45, 0, 0.2, 1, duration: 0.34)`.
@@ -362,6 +362,40 @@ Header set used by the installer: `Authorization`, `X-Term: $TERM_PROGRAM`, `X-E
 - **Made for small sizes:** a cat is only 20 to 33 pixels tall on a menu bar, 1x on an external monitor. The picture sits exactly on screen pixels and the cat moves inside it by parts of a pixel. Small cats get 9 samples per pixel, bigger ones 4, and hairs never get finer than the pixels can show: a small cat grows chunky tufts, a big one strands. When the GPU does not finish in 12 ms the last picture shows once more, so the app never hangs on it. A cat that only breathes needs fewer frames (`CatPuppet.restingFrameRate`): 15 a second while it sits or types, 10 while it naps, twice that in the open island. Any movement, even a blink, brings the full rate back (30 in the small island, 60 on a walk and in the open island). The reflection is the same picture upside down, on walks, in the open island and in Settings.
 - **Walks (`CatWalk.swift` plans, `CatStrollController.swift` plays):** only along the menu bar, 130 to 340 pt out, at 1.8 head radii per second, with stops: it sits a moment halfway, then washes or chases a butterfly, naps and stretches at the far end, and comes back. A sitting cat is about 3.4 head radii tall and fits the bar. Drawn with a display link; the canvas moves in whole points and the drawing takes the rest, so slow steps do not shiver. The window ignores the mouse; petting only reads the pointer position. First walk 45 to 100 s after launch, then every 3 to 7 min. No walks with Reduce Motion or in full-screen apps. A waiting request, the open island or turning walks off makes it run home in about a third of a second; the island shows the cat only once it is there, so there is never a second one.
 - **Eye fix for every character:** happy eyes and winks drew as two short bars (the arc ran the short way round), and closed or flat eyes touched in the middle. Both fixed in `drawEyeShape`.
+
+## 17. Tools and smoother motion (2026-12-31)
+
+- **Open and close (`IslandAnimation`):** open is `.spring(response: 0.42, dampingFraction: 0.78)`, close is `.spring(response: 0.36, dampingFraction: 0.94)`. Both can be turned round halfway. The cat and the glow use the same animation as the shape. The content is laid out once at full size and uncovered by the shape, so text never wraps anew. With Reduce Motion it only fades. The page goes back to the session list after the close has finished.
+- **One page state:** `IslandModel.page` (sessions, calendar, music, tools) replaces two flags. The capsule behind the chosen tab slides.
+- **`PressStyle`:** every hand-drawn button shrinks to 97% while pressed and gets a little brighter under the pointer, 0.12 s ease-out.
+- **KeyLock (`KeyLockLink.swift`):** two distributed notifications. `com.mahadi.keylock.state` carries unlocked, locked or authenticating; `com.mahadi.keylock.request` carries lock, unlock or state. Any app can send these, so a request may only lock, or show KeyLock's own prompt. No answer in 3 s shows "Update KeyLock".
+- **Big cat (`CatRoam.swift` plans, `CatRoamController.swift` plays):** a full-screen window that ignores the mouse, at menu bar level, under KeyLock's badge, on the screen of the island. Lower on the screen is nearer, so the cat is bigger there. It grows for 1 s and shrinks for 0.6 s, and hides while a prompt is up. Its picture is drawn at no more than 80 pixels per head radius (`sharpestFur`): about 9 ms per frame on an M4 at 2x.
+- **Screen recording (`ScreenRecorder.swift`):** runs `/usr/sbin/screencapture -v -x -D <screen>`; stopping sends it an interrupt, which finishes the movie. Quitting m_notch stops a running recording.
+- **Clipboard (`ClipboardHistory.swift`):** text only, 20 entries, in memory, off by default. Skips the concealed, transient and auto-generated types of nspasteboard.org.
+- **Two screens (`ScreenFollower.swift`, `IslandController.changeScreens`):** the island follows the pointer once it stayed on the other screen for 0.12 s and the closing animation is over. It slides up behind the top edge (0.17 s) and drops down on the other screen. A cat on a walk runs home first. The big cat stays on its screen. With Reduce Motion the island fades instead.
+- **Fluffier fur (`CatFurShader.swift`):** thick wool with single long hairs above it that bend and thin out to nothing. Hair shine across the strands (white from the surface, colored from inside), warm light where sun fades into shadow (subsurface scattering), bounced light in the coat's own color, a cool lamp behind the cat, two-step ambient occlusion and a gentle film curve. Rosy cheeks, down in the ears, a collar over the fur, and eyes with a dark iris rim, a lid shadow and three highlights. Left out on purpose: film grain, depth of field, bokeh and volumetric light, which only blur a cat this small.
+- **Settings:** a Tools page, a glass sidebar, and always light unless "Dark settings window" is on.
+
+## 18. Only cats (2026-12-31)
+
+- **Removed:** Pip, Bun, Boo, Beep and Momo, `BotCanvasView`, the drawn stand-in head for Macs without Metal, and every engine part only they used. A saved `character` that no longer exists becomes Mikan. Sections 13 to 16 describe the old ones.
+- **Rounder cats:** bigger chest and hips, a taller head with full cheeks, thicker legs, paws and tail, longer fur, a wider collar. The iris gets fine rays on big cats, thin ears let light through, and the rim light runs from pink to blue. The open island draws the cat at 17.5 points per head radius, because it is wider now.
+- **Magic (`CatMagic.swift`, replaces the circle, runes and star shapes of section 16):** a setting, `fireflies` (default), `stardust`, `moonlight` or `off`. Each is a plain function of time, so nothing is stored between frames. Lights pass behind and in front of the cat; two comets circle it while `CatPuppet.magic` fades after a poof or during the spell; ribbons of light stream behind a walking cat. All off with Reduce Motion.
+- **Appearance page:** glass captions over a gradient mesh stage with the live cat, then tiles for cats, magic and outfits. Only the chosen tile and the one under the pointer move; the others are still pictures.
+- **Big cat:** `sharpestFur` is now 70 pixels per head radius, for the longer fur.
+- **App icon:** Mikan on the same pastel mesh under a black notch.
+
+## 19. Smoothness and more magic (2026-12-31)
+
+- **The app no longer waits for the GPU:** `CatRenderer.start` returns at once with a `CatRender`. `CatPuppet.play` (island and Settings) shows the moment prepared one frame ago, then moves on and starts the next, so fur, face and lights always belong together. A late GPU costs the cat one frame and nothing else. Walks still use `draw`, which waits up to 12 ms, because their window moves along with the cat.
+- **Settings tiles are photos (`CatPortrait`):** taken once, one at a time, and kept. A tile comes alive when the pointer rests on it for 0.18 s. The stage pauses while it is scrolled out of view.
+- **Island pages are built when first shown (`visitedLayers`)**, not all at every opening. Session dots only pulse while working or waiting.
+- **Measured on an M4** (look tool, main thread): one scroll step of the Appearance page went from 28 ms to 2.2 ms (median), and a repeated opening from a longest hitch of about 35 ms to 9 to 21 ms.
+- **Magic (replaces the setting in section 18):** `auto` is the default. `CatPuppet.style` is what shows now; `auto` changes it every 50 to 100 seconds and at each poof, never twice the same in a row, with a fade. New styles: `aurora`, `blossom`, `bubbles`. A saved choice stays.
+- **Clicks (`CatSpells.swift`, replaces the click reactions):** a wave of light on the floor at once, then a random `CatSpell`: firework, butterflies, levitate, vanish, hearts or starfall. Three clicks within 1.7 s cast firework, hearts and butterflies together. The dizzy state and its spiral eyes are gone. With Reduce Motion a click only makes hearts and happy eyes.
+- **Face and fur share one moment (`CatPuppet.Moment`):** the pose, paws and face are saved with each fur picture and drawn from it, because `play` shows fur prepared a frame or more earlier. A resting cat runs at 30 frames a second (20 asleep), a moving one at up to 60.
+- **A raised paw is the real front leg (`BotEngine.raisedLeg`):** shoulder, elbow and paw with bones of a fixed length, drawn with the rest of the body. The separate arm picture over the face is gone. A spring lifts it and puts it down, and its goals stay beside or under the chin.
+- **Hidden main menu (`MNotchApp.shortcutsMenu`):** gives the settings window and text fields ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⌘W, ⌘M and ⌘Q.
 
 ### Open items
 

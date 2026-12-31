@@ -39,6 +39,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         for request in store.pending { store.replyInTerminal(request.id) }
+        model.recorder.stop()
         server?.stop()
     }
 
@@ -85,7 +86,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     func openSettingsWindow(at page: SettingsWindowView.Page? = nil) {
         if let page { status.settingsPage = page }
         if settingsWindow == nil {
-            settingsWindow = SettingsWindowController(preferences: preferences, status: status, store: store, coordinator: self)
+            settingsWindow = SettingsWindowController(preferences: preferences, status: status, store: store, model: model, coordinator: self)
         }
         settingsWindow?.show()
     }

@@ -9,16 +9,15 @@ enum CatFurShader {
 
     struct Cat {
         float4 frame;       // floor point x and y in pixels, pixels per head radius, samples per side
-        float4 size;        // width, height, 1 = only the raised arm, 1 = both ears show
+        float4 size;        // width, height, how far the near front paw is raised, 1 = both ears show
         float4 facing;      // body forward x and z, body side x and z
         float4 chest, hip;  // xyz, radius
-        float4 pose;        // haunch, how much of the legs shows, pattern, arm radius
+        float4 pose;        // haunch, how much of the legs shows, pattern
         float4 head;        // xyz, tilt
         float4 headShape;   // half width, half height, yaw, pitch
         float4 muzzle;      // xyz from the head's center, fur length
         float4 ears;        // left lean, right lean, height, seconds
         float4 leg[12];     // joint, knee, foot for back near, back far, front near, front far
-        float4 arm[3];
         float4 tail[17];
         float4 neck, bell;  // xyz, radius
         float4 colors[11];  // top, bottom, marking, second marking, muzzle, left ear, right ear, sock, tail, tail tip, collar
@@ -97,30 +96,26 @@ enum CatFurShader {
     static Hit scene(constant Cat& cat, float3 p) {
         float unit = cat.muzzle.w;
         float3 q = float3(p.x * cat.facing.x + p.z * cat.facing.y, p.y, p.x * cat.facing.z + p.z * cat.facing.w);
-        if (cat.size.z > 0.5) {
-            Hit arm = { capsule(q, cat.arm[0].xyz, cat.arm[1].xyz, 0.17, 0.14).x, 0.45 * unit, LEG, 4 };
-            Hit fore = { capsule(q, cat.arm[1].xyz, cat.arm[2].xyz, 0.14, 0.13).x, 0.4 * unit, LEG, 4 };
-            Hit paw = { length(q - cat.arm[2].xyz) - 0.175, 0.35 * unit, LEG, 4 };
-            return melt(melt(arm, fore, 0.08), paw, 0.08);
-        }
         float2 trunk = capsule(q, cat.hip.xyz, cat.chest.xyz, cat.hip.w, cat.chest.w);
         // Longer on the chest and under the belly, like a kitten's.
         float low = saturate(0.5 - (q.y - mix(cat.hip.y, cat.chest.y, trunk.y)) * 1.1);
         Hit r = { trunk.x, unit * (0.85 + 0.5 * low), TORSO, trunk.y };
-        Hit bib = { ellipsoid(q - cat.chest.xyz - float3(0.24, 0.02, 0), float3(0.36, 0.44, 0.38)), unit * 1.5, TORSO, 1.2 };
-        r = melt(r, bib, 0.16);
+        Hit bib = { ellipsoid(q - cat.chest.xyz - float3(0.26, 0, 0), float3(0.42, 0.47, 0.46)), unit * 1.6, TORSO, 1.2 };
+        r = melt(r, bib, 0.2);
         if (cat.pose.x > 0.02) {
             float3 thigh = float3(cat.hip.x + 0.06, cat.hip.y * 0.9, 0);
             float3 side = q; side.z = abs(side.z);
-            Hit haunch = { ellipsoid(side - thigh - float3(0, 0, 0.3), float3(0.5, 0.46, 0.26) * (0.6 + 0.4 * cat.pose.x)), unit, TORSO, -1.0 };
+            Hit haunch = { ellipsoid(side - thigh - float3(0, 0, 0.38), float3(0.56, 0.5, 0.3) * (0.6 + 0.4 * cat.pose.x)), unit, TORSO, -1.0 };
             r = melt(r, haunch, 0.1);
         }
         for (int i = 0; i < 4; i++) {
             float4 a = cat.leg[i * 3], b = cat.leg[i * 3 + 1], c = cat.leg[i * 3 + 2];
             if (a.w < 0.05) continue;
             Hit upper = { capsule(q, a.xyz, b.xyz, a.w, b.w).x, unit * 0.7, LEG, float(i) };
-            Hit lower = { capsule(q, b.xyz, c.xyz + float3(0, 0.1, 0), b.w, 0.13).x, unit * 0.45, LEG, float(i) };
-            Hit paw = { ellipsoid(q - c.xyz - float3(0.07, 0.13, 0), float3(0.235, 0.14, 0.17)), unit * 0.32, LEG, float(i) };
+            // A raised paw is round and sits on the end of its leg, one on the floor is flat and points forward.
+            float raised = i == 2 ? cat.size.z : 0.0;
+            Hit lower = { capsule(q, b.xyz, c.xyz + float3(0, 0.1 * (1.0 - raised), 0), b.w, 0.17).x, unit * 0.5, LEG, float(i) };
+            Hit paw = { ellipsoid(q - c.xyz - float3(0.07, 0.14, 0) * (1.0 - raised), mix(float3(0.27, 0.17, 0.21), float3(0.22), raised)), unit * 0.36, LEG, float(i) };
             r = melt(r, melt(melt(upper, lower, 0.08), paw, 0.07), 0.12);
         }
         // Far from the tail or the head, the distance to a ball around it is enough.
@@ -128,7 +123,7 @@ enum CatFurShader {
         Hit tail = { tailBall > 0.25 ? tailBall : 1e3, tailBall > 0.25 ? 0.0 : unit, TAIL, 0 };
         for (int i = 0; i < 16 && tailBall <= 0.25; i++) {
             float2 s = capsule(q, cat.tail[i].xyz, cat.tail[i + 1].xyz, cat.tail[i].w, cat.tail[i + 1].w);
-            Hit link = { s.x, unit * (0.75 + 0.85 * sin((i + s.y) / 16.0 * 2.7)), TAIL, (i + s.y) / 16.0 };
+            Hit link = { s.x, unit * (0.8 + 1.0 * sin((i + s.y) / 16.0 * 2.75)), TAIL, (i + s.y) / 16.0 };
             float seam = i == 0 ? 0.0 : max(0.04 - abs(link.d - tail.d), 0.0) / 0.04;
             float joined = min(link.d, tail.d) - seam * seam * 0.01;
             if (link.d < tail.d) tail = link;
@@ -144,10 +139,10 @@ enum CatFurShader {
         }
         float3 shape = float3(cat.headShape.x, cat.headShape.y, 0.92);
         // Fuller cheeks below the eyes.
-        float cheek = exp(-pow((h.y + 0.28) / 0.42, 2.0));
-        float3 full = abs(h / (shape * float3(0.93 + 0.03 * cheek, 0.94, 0.95)));
+        float cheek = exp(-pow((h.y + 0.26) / 0.5, 2.0));
+        float3 full = abs(h / (shape * float3(0.91 + 0.06 * cheek, 0.95, 0.97 + 0.07 * cheek)));
         float round = pow(pow(full.x, 2.2) + pow(full.y, 2.2) + pow(full.z, 2.2), 1.0 / 2.2);
-        Hit skull = { (round - 1.0) * 0.84, unit * (0.8 + 0.75 * cheek * smoothstep(0.3, 0.95, abs(h.x) / shape.x)), HEAD, 0 };
+        Hit skull = { (round - 1.0) * 0.84, unit * (0.9 + 0.5 * cheek * smoothstep(0.2, 0.95, abs(h.x) / shape.x)), HEAD, 0 };
         float3 m = h - cat.muzzle.xyz;
         Hit snout = { min(ellipsoid(m - float3(-0.13, 0, 0), float3(0.24, 0.18, 0.2)), ellipsoid(m - float3(0.13, 0, 0), float3(0.24, 0.18, 0.2))), unit * 0.35, HEAD, 1 };
         skull = melt(skull, snout, 0.1);
@@ -161,7 +156,7 @@ enum CatFurShader {
         if (cat.neck.w > 0) {
             float3 n = p - cat.neck.xyz;
             float2 ring = float2(length(n.xz * float2(1, 1.05)) - cat.neck.w, n.y + n.z * 0.18);
-            Hit band = { length(max(abs(ring) - float2(0.02, 0.06), 0.0)) - 0.035, 0, COLLAR, 0 };
+            Hit band = { length(max(abs(ring) - float2(0.03, 0.07), 0.0)) - 0.04, 0, COLLAR, 0 };
             if (band.d < r.d - r.fur) r = band;
             Hit bell = { length(p - cat.bell.xyz) - cat.bell.w, 0, BELL, 0 };
             if (bell.d < r.d - r.fur) r = bell;
@@ -171,10 +166,11 @@ enum CatFurShader {
 
     static float outside(constant Cat& cat, float3 p) { Hit h = scene(cat, p); return h.d - h.fur; }
 
+    /// Of the coat's outer edge, which has no jumps where one part covers another. The skin below has.
     static float3 normalAt(constant Cat& cat, float3 p, float e) {
         float2 k = float2(1, -1);
-        return normalize(k.xyy * scene(cat, p + k.xyy * e).d + k.yyx * scene(cat, p + k.yyx * e).d +
-                         k.yxy * scene(cat, p + k.yxy * e).d + k.xxx * scene(cat, p + k.xxx * e).d);
+        return normalize(k.xyy * outside(cat, p + k.xyy * e) + k.yyx * outside(cat, p + k.yyx * e) +
+                         k.yxy * outside(cat, p + k.yxy * e) + k.xxx * outside(cat, p + k.xxx * e));
     }
 
     /// Where a hair grows, in the space of the part it grows on, so the coat moves with the cat and never crawls.
@@ -183,7 +179,6 @@ enum CatFurShader {
         if (part == HEAD || part == EAR) return turnInto(toHead(cat, p), cat.headShape.z, cat.headShape.w) + 7.0;
         float3 q = float3(p.x * cat.facing.x + p.z * cat.facing.y, p.y, p.x * cat.facing.z + p.z * cat.facing.w);
         if (part == LEG) {
-            if (cat.size.z > 0.5) return q - cat.arm[2].xyz;
             int i = int(hit.along + 0.5);
             return q - cat.leg[i * 3 + 2].xyz + float(i) * 3.0;
         }
@@ -221,7 +216,9 @@ enum CatFurShader {
                 if (own.a > 0.5) color = own.rgb;
                 float3 e = earSpace(cat, h, hit.along, hit.along < 0 ? cat.ears.x : cat.ears.y);
                 float inner = band(e.x / max(0.03, mix(0.24, 0.02, saturate((e.y + 0.06) / 0.58))), 0.9, 0.25) * step(0.02, e.z) * smoothstep(0.52, 0.4, e.y);
-                return mix(color, float3(0.93, 0.42, 0.44), inner * 0.9);
+                // Pink skin, with pale down growing out of the lower half.
+                float3 skin = mix(float3(0.93, 0.42, 0.44), mix(color, float3(1.0, 0.9, 0.82), 0.6), smoothstep(0.24, 0.0, e.y + wobble * 0.12) * 0.75);
+                return mix(color, skin, inner * 0.9);
             }
             if (pattern == 1) {
                 float m = band(lon, 0.075, soft) * smoothstep(0.52, 0.62, u.y);
@@ -242,18 +239,22 @@ enum CatFurShader {
                 if (pattern == 2) patch = max(patch, band(lon, 0.05 + 0.32 * saturate(0.45 - u.y), soft * 1.5) * smoothstep(0.62, 0.4, u.y));
                 color = mix(color, white, patch * smoothstep(-0.05, 0.2, h.z));
             }
+            // Rosy cheeks under the eyes.
+            float blush = exp(-pow((abs(lon) - 0.78) / 0.2, 2.0) - pow((u.y + 0.33) / 0.13, 2.0));
+            color = mix(color, color * float3(1.0, 0.56, 0.54) + float3(0.12, 0.01, 0.02), blush * 0.6 * smoothstep(0.08, 0.4, color.r));
             return color;
         }
         if (part == TAIL) {
             float3 color = cat.colors[8].a > 0.5 ? cat.colors[8].rgb : mix(bottom, top, 0.35);
             if (pattern == 1) color = mix(color, mark, band(fract(hit.along * 5.2 + wobble * 0.1) - 0.5, 0.2, 0.09) * 0.9);
-            if (cat.colors[9].a > 0.5) color = mix(color, cat.colors[9].rgb, smoothstep(0.72, 0.78, hit.along + wobble * 0.1));
+            if (cat.colors[9].a > 0.5) color = mix(color, cat.colors[9].rgb, smoothstep(0.66, 0.82, hit.along + wobble * 0.12));
             return color;
         }
         if (part == LEG) {
             float3 color = mix(bottom, top, 0.25);
-            float3 foot = cat.size.z > 0.5 ? cat.arm[2].xyz : cat.leg[int(hit.along + 0.5) * 3 + 2].xyz;
-            float reach = cat.size.z > 0.5 ? length(q - foot) : q.y - foot.y;
+            int index = int(hit.along + 0.5);
+            float3 foot = cat.leg[index * 3 + 2].xyz;
+            float reach = mix(q.y - foot.y, length(q - foot), index == 2 ? cat.size.z : 0.0);
             if (pattern == 1) color = mix(color, mark, band(reach - 0.52, 0.045, soft) * 0.8);
             if (pattern == 3) color = mix(color, mark, 1.0 - smoothstep(0.25, 0.75, reach));
             if (cat.colors[7].a > 0.5) color = mix(color, sock, 1.0 - smoothstep(0.3, 0.36, reach + wobble * 0.1));
@@ -280,6 +281,9 @@ enum CatFurShader {
 
     constant float3 sun = float3(-0.4090, 0.7596, 0.5064);
 
+    /// A cool lamp behind the cat, on the side away from the sun: it draws the edge of the coat.
+    constant float3 lamp = float3(0.6885, 0.4590, -0.5614);
+
     /// How much sun and how much sky reaches a point past the rest of the cat.
     static float2 shadowAt(constant Cat& cat, float3 p, float3 n) {
         float shade = 1.0;
@@ -289,27 +293,42 @@ enum CatFurShader {
             shade = min(shade, saturate(0.5 + d / (t * 0.7)));
             t += clamp(d, 0.12, 0.4);
         }
-        return float2(shade, saturate(0.35 + scene(cat, p + n * 0.24).d / 0.24 * 0.65));
+        // Two steps out: the near one darkens creases, the far one the space under the chin and the belly.
+        float close = saturate(scene(cat, p + n * 0.2).d / 0.2), wide = saturate(scene(cat, p + n * 0.55).d / 0.55);
+        return float2(shade, 0.3 + 0.4 * close + 0.3 * wide);
     }
 
-    static float3 light(float3 p, float3 n, float3 color, float height, Hit hit, float shade, float open) {
+    static float3 light(float3 p, float3 n, float3 hair, float3 color, float height, Hit hit, float shade, float open) {
         float3 view = float3(0, 0, 1);
         // Fur is lit softly all round and glows where light comes through it.
-        float lit = saturate(dot(n, sun) * 0.62 + 0.38);
+        float lit = saturate(dot(n, sun) * 0.6 + 0.4);
+        float sunny = lit * mix(0.45, 1.0, shade);
         float ground = saturate(0.55 + p.y * 0.55);
         float3 sky = mix(float3(0.50, 0.40, 0.62), float3(0.86, 0.92, 1.12), n.y * 0.5 + 0.5);
-        float3 result = color * (float3(1.12, 1.03, 0.9) * lit * mix(0.42, 1.0, shade) * 1.02 + sky * 0.42 * open * ground);
-        // Light bounced around inside the coat keeps shadows colorful instead of gray.
-        result += color * color * 0.16 * (1.0 - lit * shade);
-        float edge = pow(1.0 - saturate(dot(n, view)), 2.6);
-        result += (color * 0.55 + 0.2) * edge * saturate(n.y * 0.7 + 0.45) * 0.75;
+        float3 result = color * (float3(1.04, 0.97, 0.86) * sunny + sky * 0.42 * open * ground);
+        // Light that went through skin and hair comes out warmer, most of all where the sun fades into shadow.
+        float fade = sunny * (1.0 - sunny) * 4.0;
+        result += color * float3(0.13, 0.05, 0.03) * fade;
+        // Light bounced around inside the coat, and up from the floor, keeps shadows colorful instead of gray.
+        result += color * sqrt(color) * 0.14 * (1.0 - sunny) + color * float3(0.16, 0.11, 0.08) * saturate(-n.y) * (1.0 - ground * 0.5);
+        float edge = pow(1.0 - saturate(dot(n, view)), 2.4);
+        result += (color * 0.6 + 0.16) * edge * saturate(n.y * 0.7 + 0.45) * 0.7;
+        result += (color * 0.5 + mix(float3(0.30, 0.17, 0.25), float3(0.14, 0.21, 0.33), n.x * 0.5 + 0.5)) * edge * saturate(dot(n, lamp) + 0.45) * saturate(n.y * 1.5 + 0.7) * open * 0.6;
+        // Thin ears let the lamp behind them shine through.
+        if (abs(hit.part - EAR) < 0.5) result += color * float3(0.34, 0.12, 0.09) * saturate(0.5 - 0.5 * dot(n, lamp));
         if (hit.part > BELL - 0.5) {
             float3 h = normalize(sun + view);
             result = color * (0.35 + 0.75 * lit) + pow(saturate(dot(n, h)), 40.0) * 1.3 + edge * 0.25;
         } else if (hit.part > COLLAR - 0.5) {
             result = color * (0.4 + 0.75 * lit * mix(0.6, 1.0, shade)) + pow(saturate(dot(n, normalize(sun + view))), 16.0) * 0.2;
         } else {
-            result *= mix(0.6, 1.12, height);
+            // Hairs shine across, not along: a white glint from their surface, and a colored one from inside, a bit lower.
+            float across = dot(hair, normalize(sun + view));
+            float glint = pow(sqrt(saturate(1.0 - across * across)), 26.0), inner = pow(sqrt(saturate(1.0 - pow(across + 0.22, 2.0))), 12.0);
+            result += (float3(0.10, 0.095, 0.085) * glint + color * 0.16 * inner) * height * sunny;
+            // Deep in the coat it is darker, but in the coat's own color.
+            float3 deep = 0.42 + 0.3 * color / max(0.05, max(color.r, max(color.g, color.b)));
+            result *= mix(deep, float3(1.1), smoothstep(0.0, 0.85, height));
         }
         return result;
     }
@@ -334,11 +353,11 @@ enum CatFurShader {
         float shadowed = t;
         float seconds = cat.ears.w;
         // Hairs never get finer than the pixels can show: a small cat grows chunky tufts, a big one single hairs.
-        float fine = min(15.0, cat.frame.z * 0.40);
+        float fine = min(23.0, cat.frame.z * 0.40);
         float3 sum = 0;
         float cover = 0;
-        float stride = max(0.012, hit.fur * 0.125);
-        for (int i = 0; i < 48 && cover < 0.985; i++) {
+        float stride = max(0.012, hit.fur * 0.105);
+        for (int i = 0; i < 56 && cover < 0.985; i++) {
             q = p + dir * t;
             hit = scene(cat, q);
             if (hit.d > hit.fur + 0.03) {
@@ -365,15 +384,19 @@ enum CatFurShader {
                 comb = float3(way.x * cat.facing.x + way.z * cat.facing.z, way.y, way.x * cat.facing.y + way.z * cat.facing.w) * 0.45;
             }
             comb.x += sin(seconds * 1.7 + q.y * 3.0 + q.x * 2.0) * 0.12;
-            float3 root = q - (n + comb * height) * max(hit.d, 0.0);
+            // Straight up at the skin, then bending over more and more toward the tip.
+            float3 root = q - (n + comb * height * 1.5) * max(hit.d, 0.0);
+            float3 hair = normalize(n + comb * height * 3.0);
             float3 seed = rootSpace(cat, root, hit);
             float tuft = noise(seed * fine * 0.42), strand = noise(seed * fine * 1.3 + 31.0);
             // Hairs lean on each other: locks of different lengths, each made of strands that thin out to a tip.
-            float grown = 0.12 + 0.62 * smoothstep(0.15, 0.85, tuft) + 0.6 * strand;
-            float density = solid > 0.5 ? 1.0 : saturate((grown - height) * 3.2) * 0.62;
+            // Thick wool below, and above it single long hairs that end in nothing: that is what looks fluffy.
+            float wool = saturate((0.30 + 0.38 * tuft + 0.22 * strand - height) * 3.4) * 0.6;
+            float guard = smoothstep(0.34 + 0.42 * height, 0.62 + 0.42 * height, strand * 0.75 + tuft * 0.42) * (1.0 - height * height) * 0.5;
+            float density = solid > 0.5 ? 1.0 : max(wool, guard);
             if (density > 0.01) {
-                float3 color = coat(cat, root, hit, n) * (0.76 + 0.3 * strand + 0.2 * tuft);
-                float3 c = light(q, n, color, solid > 0.5 && hit.fur < 0.002 ? 1.0 : 0.25 + 0.75 * height, hit, shadow.x, shadow.y);
+                float3 color = coat(cat, root, hit, n) * (0.83 + 0.24 * strand + 0.14 * tuft);
+                float3 c = light(q, n, hair, color, solid > 0.5 && hit.fur < 0.002 ? 1.0 : 0.25 + 0.75 * height, hit, shadow.x, shadow.y);
                 sum += (1.0 - cover) * density * c;
                 cover += (1.0 - cover) * density;
             }
@@ -397,8 +420,10 @@ enum CatFurShader {
         for (uint y = 0; y < side; y++) for (uint x = 0; x < side; x++) total += float4(samples[(id.y * side + y) * width * side + id.x * side + x]);
         total /= float(side * side);
         float3 color = total.a > 0.001 ? total.rgb / total.a : float3(0);
-        color = color / (1.0 + max(0.0, max(color.r, max(color.g, color.b)) - 0.9) * 0.6);
+        color = color / (1.0 + max(0.0, max(color.r, max(color.g, color.b)) - 0.78) * 0.62);
         color = pow(saturate(color), 1.0 / 2.2);
+        // A gentle film curve: a bit more depth in the middle, soft at both ends.
+        color = mix(color, color * color * (3.0 - 2.0 * color), 0.28);
         image[id.y * width + id.x] = uchar4(float4(color * total.a, total.a) * 255.0 + 0.5);
     }
     """

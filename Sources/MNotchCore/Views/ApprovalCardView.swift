@@ -110,6 +110,6 @@ struct TerminalLink: View {
         Button(action: action) {
             Text(verbatim: "Reply in terminal").font(.system(size: 11)).foregroundColor(Palette.secondary).underline()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }

@@ -112,7 +112,7 @@ struct DayCell: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { hovering in withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering } }
     }
 }
@@ -132,7 +132,7 @@ struct StripArrow: View {
                 .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(isHovered ? 0.07 : 0)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { isHovered = $0 }
         .help(help)
     }
@@ -164,7 +164,7 @@ struct CalendarDayTitle: View {
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Color.white.opacity(0.09)).clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
         }

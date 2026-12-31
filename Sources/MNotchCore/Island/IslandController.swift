@@ -39,6 +39,7 @@ final class IslandController {
     private let hotKeys = HotKeys()
     private let machine = IslandStateMachine()
     private let catStroll: CatStrollController
+    private let catRoam: CatRoamController
     private let logger = Logger(subsystem: "local.mnotch", category: "island")
     private let panel: IslandPanel
     private var pollTimer: Timer?
@@ -52,6 +53,8 @@ final class IslandController {
     private var lastLoveAt = Date.distantPast
     private var lastPendingCount = 0
     private var appliedDisplayChoice: IslandDisplayChoice
+    private var follower = ScreenFollower()
+    private var isChangingScreens = false
 
     init(store: SessionStore, model: IslandModel, preferences: Preferences, status: AppStatus) {
         self.store = store
@@ -61,6 +64,7 @@ final class IslandController {
         self.actions = IslandActions(store: store, model: model, preferences: preferences)
         self.appliedDisplayChoice = preferences.displayChoice
         catStroll = CatStrollController(model: model, preferences: preferences)
+        catRoam = CatRoamController(model: model, preferences: preferences)
         let panelSize = IslandLayout.panelSize
         panel = IslandPanel(contentRect: NSRect(origin: .zero, size: panelSize),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -70,11 +74,13 @@ final class IslandController {
         wireCalendar()
         wireNowPlaying()
         wireHotKeys()
+        wireTools()
         installMouseMonitors()
         status.walkCat = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.catRoam.isOut else { return }
             self.catStroll.start(on: self.currentScreen)
         }
+        status.roamCat = { [weak self] in self?.catRoam.showOff() }
         relocate(to: appliedDisplayChoice.targetScreen())
         panel.orderFrontRegardless()
         startPolling(interval: Self.fastPoll)
@@ -83,6 +89,7 @@ final class IslandController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.catStroll.comeHome(isInstant: true)
+                self.catRoam.comeHome(isInstant: true)
                 self.relocate(to: self.appliedDisplayChoice.targetScreen())
             }
         }
@@ -119,10 +126,32 @@ final class IslandController {
     }
 
     private func followMouseIfNeeded(_ mouse: NSPoint) {
-        guard appliedDisplayChoice == .followMouse, model.mode != .expanded else { return }
-        if let currentScreen, currentScreen.frame.contains(mouse) { return }
-        guard let target = NSScreen.screens.first(where: { $0.frame.contains(mouse) }), target != currentScreen else { return }
-        relocate(to: target)
+        guard appliedDisplayChoice == .followMouse, !isChangingScreens, !catRoam.isOut else { return }
+        let target = NSScreen.screens.first { $0.frame.contains(mouse) }
+        let isAway = target != nil && target != currentScreen
+        guard follower.shouldMove(isPointerAway: isAway, isOpen: model.mode == .expanded, now: Date()) else { return }
+        // A cat on a walk runs home first, and then moves along with the island.
+        if model.isCatOut { catStroll.comeHome() } else { changeScreens() }
+    }
+
+    /// Slides up behind the top edge, and drops down from the top of the other screen.
+    private func changeScreens() {
+        guard model.mode != .hidden else { return relocate(to: appliedDisplayChoice.targetScreen()) }
+        isChangingScreens = true
+        withAnimation(IslandAnimation.tuck) { model.isTucked = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + IslandAnimation.tuckTime) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.relocate(to: self.appliedDisplayChoice.targetScreen())
+                // One frame later, so the island has the size of the new notch before it shows.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                    MainActor.assumeIsolated {
+                        withAnimation(IslandAnimation.open) { self.model.isTucked = false }
+                        self.isChangingScreens = false
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - State machine and hook signals
@@ -134,19 +163,18 @@ final class IslandController {
         }
         machine.isBusy = { [weak self] in
             guard let self else { return false }
-            return self.store.isAnySessionBusy || !self.store.pending.isEmpty
+            return self.store.isAnySessionBusy || !self.store.pending.isEmpty || self.model.recorder.isRecording
         }
         machine.onTransition = { [weak self] oldState, newState in
             guard let self else { return }
             self.logger.debug("Island \(String(describing: oldState), privacy: .public) -> \(String(describing: newState), privacy: .public)")
-            withAnimation(newState < oldState ? IslandAnimation.close : IslandAnimation.open) {
+            if oldState == .expanded { self.follower.startedClosing(at: Date()) }
+            // The page that shows stays until the island is small. Resetting it at once would flash the session list.
+            withAnimation(IslandAnimation.shape(isOpening: newState > oldState)) {
                 self.model.mode = newState
-            }
-            if newState != .expanded {
-                self.model.openDiff = nil
-                self.model.showingSettings = false
-                self.model.showingCalendar = false
-                self.model.showingMusic = false
+            } completion: { [weak self] in
+                guard let self, self.machine.state != .expanded else { return }
+                self.model.resetPages()
             }
         }
     }
@@ -172,7 +200,7 @@ final class IslandController {
             guard let self else { return }
             withAnimation(.easeInOut(duration: 0.35)) {
                 self.model.nowPlaying = track
-                if track == nil { self.model.showingMusic = false }
+                if track == nil && self.model.page == .music { self.model.page = .sessions }
             }
         }
         actions.onMediaCommand = { [weak self] command in self?.nowPlaying.send(command) }
@@ -264,6 +292,16 @@ final class IslandController {
         }
     }
 
+    private func wireTools() {
+        model.keyLock.start()
+        actions.toggleRecording = { [weak self] in
+            guard let self else { return }
+            self.model.recorder.toggle(on: self.currentScreen)
+            if self.model.recorder.isRecording { self.machine.reveal() } else { self.machine.settleSoon() }
+        }
+        status.toggleRecording = actions.toggleRecording
+    }
+
     // MARK: - Mouse
 
     private func installMouseMonitors() {
@@ -304,13 +342,14 @@ final class IslandController {
         keepAwake.isEnabled = preferences.keepAwake
         calendar.isEnabled = preferences.showCalendar
         calendar.shownWeek = CalendarWeek.interval(containing: model.calendarDay)
-        if !preferences.showCalendar && model.showingCalendar { model.showingCalendar = false }
+        if !preferences.showCalendar && model.page == .calendar { model.page = .sessions }
         nowPlaying.isEnabled = preferences.showNowPlaying
+        model.clipboard.isEnabled = preferences.clipboardHistory
         let rowHeight = preferences.showSessionStats ? IslandLayout.rowHeightWithStats : IslandLayout.rowHeight
         if model.rowHeight != rowHeight { model.rowHeight = rowHeight }
         if preferences.displayChoice != appliedDisplayChoice {
             appliedDisplayChoice = preferences.displayChoice
-            relocate(to: appliedDisplayChoice.targetScreen())
+            changeScreens()
         }
     }
 
@@ -331,7 +370,9 @@ final class IslandController {
         updateLook(mouse: mouse)
         updateBotHover(local: local)
         refreshDerivedState()
-        catStroll.check(isIslandFree: model.mode != .expanded && store.pending.isEmpty, screen: currentScreen)
+        if catRoam.isWanted { catStroll.comeHome(isInstant: true) }
+        catRoam.check(screen: currentScreen)
+        catStroll.check(isIslandFree: model.mode != .expanded && store.pending.isEmpty && !catRoam.isOut, screen: currentScreen)
         let nearIsland = panelFrame.insetBy(dx: -120, dy: -120).contains(mouse)
         let wanted = if model.mode == .expanded || nearIsland { Self.fastPoll } else {
             model.mode == .compact ? Self.compactPoll : Self.idlePoll

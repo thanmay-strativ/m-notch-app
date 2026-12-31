@@ -85,7 +85,7 @@ struct QuestionCardView: View {
             .foregroundColor(Palette.text)
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     private var isLastQuestion: Bool { questionIndex >= question.questions.count - 1 }

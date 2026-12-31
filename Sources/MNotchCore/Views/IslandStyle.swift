@@ -49,6 +49,25 @@ struct CardBackground: View {
     }
 }
 
+/// A plain button that answers at once: a little brighter under the pointer, a little smaller while pressed.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { PressBody(configuration: configuration) }
+
+    private struct PressBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .brightness(isHovered ? 0.05 : 0)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: isHovered)
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
 struct PillButton: View {
     enum Style { case primary, secondary, danger }
     let title: String
@@ -84,7 +103,7 @@ struct PillButton: View {
             .foregroundColor(foreground)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -150,7 +169,7 @@ struct BackButton: View {
                 .background(Color.white.opacity(isHovered ? 0.12 : 0.06))
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { isHovered = $0 }
         .help("Back to sessions. The request keeps waiting.")
     }

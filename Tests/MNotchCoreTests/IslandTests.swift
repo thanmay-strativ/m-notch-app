@@ -186,23 +186,19 @@ struct CharacterPreferenceTests {
         #expect(Preferences(defaults: defaults).character == .mikan)
     }
 
-    @Test func everyCharacterIsOurOwnDesignAndClassicBecameMomo() {
-        #expect(CharacterDesign.allCases.map(\.rawValue) == ["pip", "neko", "bun", "boo", "beep", "momo", "mikan", "sumi", "miso", "hana"])
-        #expect(CharacterDesign.saved("classic") == .momo)
-        #expect(CharacterDesign.saved("neko") == .neko && CharacterDesign.saved("mochi") == nil)
-        #expect(CharacterDesign.momo.hasHeadPart && CharacterDesign.momo.hasSparkleEyes)
-    }
-
-    @Test func charactersHaveTheirOwnFaceNotMochis() {
-        let withIris = CharacterDesign.allCases.filter { $0.iris != nil }
-        #expect(withIris == [.pip, .neko, .bun, .boo, .momo, .mikan, .sumi, .miso, .hana])
-        #expect(CharacterDesign.allCases.filter { $0.restingBlush > 0 } == [.bun])
-        #expect(Set(CharacterDesign.allCases.map { "\($0.bodyScale.width)x\($0.bodyScale.height)" }).count >= 5)
-    }
-
-    @Test func theNewCatsWearTheirOwnFurAndNekoTheChosenColor() {
-        #expect(CharacterDesign.allCases.filter(\.isCat) == [.neko, .mikan, .sumi, .miso, .hana])
-        #expect(CharacterDesign.allCases.filter { $0.ownCoat != nil } == [.mikan, .sumi, .miso, .hana])
+    @MainActor
+    @Test func onlyCatsAreLeftAndARemovedCharacterBecomesMikan() {
+        #expect(CharacterDesign.allCases == [.mikan, .sumi, .miso, .hana, .neko])
+        #expect(CharacterDesign.allCases.filter { $0.ownCoat == nil } == [.neko])
+        let defaults = UserDefaults(suiteName: "m_notch-cats-test")!
+        defer { defaults.removePersistentDomain(forName: "m_notch-cats-test") }
+        for removed in ["pip", "bun", "boo", "beep", "momo", "classic"] {
+            defaults.set(removed, forKey: "character")
+            #expect(Preferences(defaults: defaults).character == .mikan)
+        }
+        #expect(Preferences(defaults: defaults).catMagic == .auto)
+        Preferences(defaults: defaults).catMagic = .off
+        #expect(Preferences(defaults: defaults).catMagic == .off)
     }
 
     @MainActor

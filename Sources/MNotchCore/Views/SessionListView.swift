@@ -37,8 +37,10 @@ struct SessionListView: View {
                 VStack(spacing: 4) {
                     ForEach(sessions) { session in
                         SessionRowView(session: session, preferences: preferences, rowHeight: model.rowHeight, actions: actions)
+                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
                 }
+                .animation(IslandAnimation.tab, value: sessions.map(\.id))
             }
         }
     }
@@ -66,7 +68,8 @@ struct SessionRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            StatusDot(state: session.state)
+            // A new dot per state, so the pulse of the new state starts.
+            StatusDot(state: session.state).id(session.state)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(verbatim: session.name).font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.text)
@@ -96,7 +99,7 @@ struct SessionRowView: View {
                                 .background(Color.white.opacity(0.07)).clipShape(Capsule())
                                 .foregroundColor(Palette.text)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                 }
                 if preferences.showSessionStats {
@@ -112,7 +115,7 @@ struct SessionRowView: View {
                     .background(Color.white.opacity(isHovering ? 0.14 : 0.07))
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .help("Switch to \(session.host.displayName)")
         }
         .padding(.horizontal, 12)
@@ -121,7 +124,7 @@ struct SessionRowView: View {
         .contentShape(Rectangle())
         .onTapGesture { actions.showRequestOrJump(to: session) }
         .onHover { hovering in
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { isHovering = hovering }
+            withAnimation(.easeOut(duration: 0.12)) { isHovering = hovering }
         }
     }
 }
@@ -180,7 +183,7 @@ struct FinishedCommandRow: View {
                         .frame(width: 16, height: 16)
                         .background(Color.white.opacity(0.07)).clipShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .help("Hide")
             }
             .bannerStyle()
@@ -201,7 +204,7 @@ struct BannerButton: View {
                 .background(Palette.text)
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -219,14 +222,17 @@ struct StatusDot: View {
     let state: SessionState
     @State private var isPulsing = false
 
+    /// Only a dot that has something to say moves. A quiet one costs no frames.
+    private var pulses: Bool { (state == .working || state == .needsYou) && !IslandAnimation.isCalm }
+
     var body: some View {
         Circle()
             .fill(Palette.color(for: state))
             .frame(width: 7, height: 7)
             .scaleEffect(isPulsing && state == .needsYou ? 1.35 : 1)
             .opacity(isPulsing && state == .working ? 0.55 : 1)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isPulsing = true }
+            .onChange(of: pulses, initial: true) { _, pulses in
+                withAnimation(pulses ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)) { isPulsing = pulses }
             }
     }
 }

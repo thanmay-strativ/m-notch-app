@@ -55,9 +55,12 @@ final class Preferences {
     var showCharacter: Bool { didSet { save(showCharacter, "showCharacter") } }
     var character: CharacterDesign { didSet { save(character.rawValue, "character") } }
     var characterColor: CharacterColor { didSet { save(characterColor.rawValue, "characterColor") } }
+    var catMagic: CatMagic { didSet { save(catMagic.rawValue, "catMagic") } }
     var outfit: Outfit { didSet { save(outfit.rawValue, "outfit") } }
     /// Cats sometimes stroll along the menu bar.
     var catStrolls: Bool { didSet { save(catStrolls, "catStrolls") } }
+    /// While KeyLock has the Mac locked, a big cat walks all over the screen.
+    var catRoamsWhenLocked: Bool { didSet { save(catRoamsWhenLocked, "catRoamsWhenLocked") } }
     var showGlow: Bool { didSet { save(showGlow, "showGlow") } }
     var showSessionStats: Bool { didSet { save(showSessionStats, "showSessionStats") } }
     var showPlanUsage: Bool { didSet { save(showPlanUsage, "showPlanUsage") } }
@@ -73,6 +76,10 @@ final class Preferences {
     var nudgeEnabled: Bool { didSet { save(nudgeEnabled, "nudgeEnabled") } }
     var showCalendar: Bool { didSet { save(showCalendar, "showCalendar") } }
     var showNowPlaying: Bool { didSet { save(showNowPlaying, "showNowPlaying") } }
+    /// Off until you turn it on: it keeps what you copy, even if only in memory.
+    var clipboardHistory: Bool { didSet { save(clipboardHistory, "clipboardHistory") } }
+    /// The settings window is light unless this is on.
+    var darkSettings: Bool { didSet { save(darkSettings, "darkSettings") } }
     var autoCheckUpdates: Bool { didSet { save(autoCheckUpdates, "autoCheckUpdates") } }
     /// Claude's and Codex's settings folders as typed in Settings > Agents. Empty means the default (`HookTarget.defaultFolder`).
     var claudeFolder: String { didSet { save(claudeFolder, "claudeFolder") } }
@@ -98,10 +105,12 @@ final class Preferences {
         displayChoice = IslandDisplayChoice(rawValue: string("displayChoice")) ?? .followMouse
         launchAtLogin = bool("launchAtLogin", false)
         showCharacter = bool("showCharacter", true)
-        character = CharacterDesign.saved(string("character")) ?? .mikan
+        character = CharacterDesign(rawValue: string("character")) ?? .mikan
         characterColor = CharacterColor.saved(string("characterColor")) ?? .terracotta
+        catMagic = CatMagic(rawValue: string("catMagic")) ?? .auto
         outfit = Outfit(rawValue: string("outfit")) ?? .auto
         catStrolls = bool("catStrolls", true)
+        catRoamsWhenLocked = bool("catRoamsWhenLocked", true)
         showGlow = bool("showGlow", true)
         showSessionStats = bool("showSessionStats", true)
         showPlanUsage = bool("showPlanUsage", true)
@@ -116,6 +125,8 @@ final class Preferences {
         nudgeEnabled = bool("nudgeEnabled", true)
         showCalendar = bool("showCalendar", false)
         showNowPlaying = bool("showNowPlaying", true)
+        clipboardHistory = bool("clipboardHistory", false)
+        darkSettings = bool("darkSettings", false)
         autoCheckUpdates = bool("autoCheckUpdates", true)
         claudeFolder = string("claudeFolder")
         codexFolder = string("codexFolder")

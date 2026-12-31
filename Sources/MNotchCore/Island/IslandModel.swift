@@ -13,12 +13,14 @@ final class IslandModel {
     var botHovered = false
     /// The cat is on a walk (`CatStrollController`), so the island shows no character.
     var isCatOut = false
+    /// Slid up behind the screen's top edge, while the island changes screens.
+    var isTucked = false
     /// The cat in the island, and the same one on its walks.
     @ObservationIgnored let cat = CatPuppet()
     var openDiff: OpenDiff?
     var showingSettings = false
-    var showingCalendar = false
-    var showingMusic = false
+    /// The tab under everything else. Quick settings, a waiting request and an open diff show over it.
+    var page = Page.sessions
     /// Back on a request card: the list shows and the island may shrink, but the request keeps waiting.
     var requestsHidden = false
     /// The request picked from the session list; the oldest one shows when nothing is picked or it is gone.
@@ -40,6 +42,12 @@ final class IslandModel {
     private(set) var lastOptionPick = 0
 
     @ObservationIgnored var look: CGPoint = .zero
+    /// The tools tab: the KeyLock app, screen recording and copied texts.
+    @ObservationIgnored let keyLock = KeyLockLink()
+    @ObservationIgnored let recorder = ScreenRecorder()
+    @ObservationIgnored let clipboard = ClipboardHistory()
+
+    enum Page { case sessions, calendar, music, tools }
 
     struct OpenDiff: Equatable {
         let sessionId: String
@@ -47,6 +55,13 @@ final class IslandModel {
     }
 
     init() {}
+
+    /// Back to the session list, for the next time the island opens.
+    func resetPages() {
+        openDiff = nil
+        showingSettings = false
+        page = .sessions
+    }
 
     func poke() { pokeCount += 1 }
 
@@ -84,6 +99,11 @@ enum IslandLayout {
     static let calendarNowLineHeight: CGFloat = 14
     /// Music tab: artwork, title lines, progress and controls.
     static let musicContentHeight: CGFloat = 120
+    /// Tools tab: the tiles, and the clipboard card under them.
+    static let toolTileHeight: CGFloat = 66
+    static let clipboardHeaderHeight: CGFloat = 32
+    static let clipHeight: CGFloat = 26
+    static let maxClipsShown = 6
     static let codeLineHeight: CGFloat = 15
     static let maxCodeLines = 16
     static let codeCharactersPerLine = 60
@@ -97,6 +117,7 @@ enum IslandLayout {
         case settings
         case calendar(timedEvents: Int, hasAllDay: Bool, hasNowLine: Bool)
         case music
+        case tools(clips: Int)
     }
 
     static func headerHeight(notchHeight: CGFloat) -> CGFloat { max(notchHeight, 28) }
@@ -122,11 +143,13 @@ enum IslandLayout {
         case .question(let estimated): height = estimated + top - 8
         case .plan: height = 420
         case .diff: height = 320
-        case .settings: height = top + 260
+        case .settings: height = top + 276
         case .calendar(let timedEvents, let hasAllDay, let hasNowLine):
             height = top + calendarHeaderHeight + CGFloat(max(timedEvents, 1)) * calendarEventHeight
                 + (hasAllDay ? calendarAllDayHeight : 0) + (hasNowLine ? calendarNowLineHeight : 0) + 14
         case .music: height = top + musicContentHeight + 14
+        case .tools(let clips):
+            height = top + toolTileHeight + 8 + clipboardHeaderHeight + CGFloat(min(max(clips, 1), maxClipsShown)) * clipHeight + 8 + 14
         }
         return min(max(height, minExpandedHeight), maxExpandedHeight)
     }
@@ -172,7 +195,7 @@ enum IslandLayout {
         case .compact: return (CGPoint(x: 40, y: notchHeight - 1.5), small)
         case .expanded:
             let bot = botPlacement(mode: mode, islandSize: islandSize, notchHeight: notchHeight, hasNotch: true)
-            return (CGPoint(x: bot.center.x + 2, y: bot.center.y + 31), 19)
+            return (CGPoint(x: bot.center.x, y: bot.center.y + 31), 17.5)
         }
     }
 

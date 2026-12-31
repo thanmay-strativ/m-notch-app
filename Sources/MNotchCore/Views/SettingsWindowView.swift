@@ -8,7 +8,7 @@ import SwiftUI
 /// The settings window: a sidebar of pages, each one a grouped form like System Settings.
 struct SettingsWindowView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", appearance = "Appearance", agents = "Agents", extras = "Extras"
+        case general = "General", appearance = "Appearance", agents = "Agents", tools = "Tools", extras = "Extras"
         case sounds = "Sounds", shortcuts = "Shortcuts", about = "About"
 
         var id: String { rawValue }
@@ -18,6 +18,7 @@ struct SettingsWindowView: View {
             case .general: return ("gearshape.fill", "#8E939C")
             case .appearance: return ("paintpalette.fill", "#E07950")
             case .agents: return ("terminal.fill", "#3B9EFF")
+            case .tools: return ("square.grid.2x2.fill", "#14B8A6")
             case .extras: return ("calendar", "#F5A524")
             case .sounds: return ("speaker.wave.2.fill", "#34D399")
             case .shortcuts: return ("keyboard.fill", "#6366F1")
@@ -28,8 +29,9 @@ struct SettingsWindowView: View {
         var subtitle: String {
             switch self {
             case .general: return "How the island opens, closes and peeks"
-            case .appearance: return "Your character, its color and outfit"
+            case .appearance: return "Your cat, its magic and its outfit"
             case .agents: return "Connect Claude Code and Codex"
+            case .tools: return "Lock the Mac, record the screen, copied texts"
             case .extras: return "Calendar, music and terminal commands"
             case .sounds: return "Sounds for requests and finished sessions"
             case .shortcuts: return "Answer from the keyboard"
@@ -41,7 +43,11 @@ struct SettingsWindowView: View {
     let preferences: Preferences
     let status: AppStatus
     let store: SessionStore
+    let model: IslandModel
     let setLaunchAtLogin: (Bool) -> Void
+    /// Light or dark for the whole window, title bar included.
+    let setDark: (Bool) -> Void
+    @Namespace private var sidebarSelection
     @State private var isAccessibilityAllowed = AXIsProcessTrusted()
 
     var body: some View {
@@ -50,25 +56,30 @@ struct SettingsWindowView: View {
             Divider()
             VStack(alignment: .leading, spacing: 0) {
                 pageHeader
-                page.id(status.settingsPage).transition(.opacity)
+                page.id(status.settingsPage)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(nsColor: .windowBackgroundColor))
-            .animation(.easeInOut(duration: 0.18), value: status.settingsPage)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.2), value: status.settingsPage)
         }
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 760, minHeight: 540)
+        .onChange(of: preferences.darkSettings, initial: true) { _, isDark in setDark(isDark) }
+        .onAppear { model.keyLock.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             isAccessibilityAllowed = AXIsProcessTrusted()
             status.configFoldersChanged()
         }
     }
 
-    /// Solid sidebar, drawn by hand so it looks the same in screenshots as on screen. Leaves room for the window buttons.
+    /// Glass sidebar: the desktop shines through it. Leaves room for the window buttons.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Page.allCases) { page in
-                SidebarRow(page: page, isSelected: status.settingsPage == page) { status.settingsPage = page }
+                SidebarRow(page: page, isSelected: status.settingsPage == page, selection: sidebarSelection) {
+                    withAnimation(IslandAnimation.tab) { status.settingsPage = page }
+                }
             }
             Spacer()
             Text(verbatim: "m_notch \(Updater.currentVersion)")
@@ -81,10 +92,7 @@ struct SettingsWindowView: View {
         .padding(.bottom, 14)
         .frame(width: 210)
         .frame(maxHeight: .infinity)
-        .background(ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            Color.primary.opacity(0.04)
-        })
+        .background(SidebarGlass())
     }
 
     private var pageHeader: some View {
@@ -107,6 +115,7 @@ struct SettingsWindowView: View {
             case .general: generalPage(preferences: $preferences)
             case .appearance: appearancePage(preferences: $preferences)
             case .agents: agentsPage(preferences: $preferences)
+            case .tools: toolsPage(preferences: $preferences)
             case .extras: extrasPage(preferences: $preferences)
             case .sounds: soundsPage(preferences: $preferences)
             case .shortcuts: shortcutsPage(preferences: $preferences)
@@ -159,6 +168,7 @@ struct SettingsWindowView: View {
             }
             Section("System") {
                 toggle("Keep the Mac awake while an agent works", isOn: preferences.keepAwake)
+                toggle("Dark settings window", isOn: preferences.darkSettings)
                 toggle("Launch at login", status.launchAtLoginError.map { "Failed: \($0)" },
                        isOn: Binding(get: { self.preferences.launchAtLogin }, set: { setLaunchAtLogin($0) }))
             }
@@ -166,50 +176,48 @@ struct SettingsWindowView: View {
     }
 
     private func appearancePage(preferences: Bindable<Preferences>) -> some View {
-        let hasOwnCoat = self.preferences.character.ownCoat != nil
+        let chosen = self.preferences
         return Form {
             Section {
-                CharacterHero(design: self.preferences.character, color: self.preferences.characterColor, outfit: self.preferences.outfit)
+                CatStage(preferences: chosen) { status.walkCat() }
+                    .listRowInsets(EdgeInsets())
             }
-            Section("Character") {
+            Section("Cat") {
                 ChoiceGrid {
                     ForEach(CharacterDesign.allCases, id: \.self) { design in
-                        ChoiceTile(title: design.title, help: design.tagline, design: design,
-                                   color: self.preferences.characterColor, outfit: self.preferences.outfit,
-                                   isOn: self.preferences.character == design) {
-                            self.preferences.character = design
-                        }
+                        ChoiceTile(title: design.title, detail: design.tagline, cat: CatLook(design: design, color: chosen.characterColor, outfit: .none, magic: .off),
+                                   isOn: chosen.character == design) { chosen.character = design }
                     }
                 }
-                LabeledContent {
-                    HStack(spacing: 4) {
-                        ForEach(Preferences.CharacterColor.allCases, id: \.self) { color in
-                            SettingsSwatch(color: color, isOn: self.preferences.characterColor == color) {
-                                self.preferences.characterColor = color
+                if chosen.character.ownCoat == nil {
+                    LabeledContent("Fur color") {
+                        HStack(spacing: 4) {
+                            ForEach(Preferences.CharacterColor.allCases, id: \.self) { color in
+                                SettingsSwatch(color: color, isOn: chosen.characterColor == color) { chosen.characterColor = color }
                             }
                         }
                     }
-                } label: {
-                    Text("Color")
-                    Text(verbatim: hasOwnCoat ? "\(self.preferences.character.title) has its own fur" : self.preferences.characterColor.title)
                 }
-                .disabled(hasOwnCoat)
-                if self.preferences.character.isCat {
-                    toggle("Goes for walks", "Every few minutes it leaves the notch for a slow stroll along the menu bar. Rest the pointer on it to pet it.",
-                           isOn: preferences.catStrolls)
-                    LabeledContent("See it now") {
-                        Button("Take a walk") { status.walkCat() }.disabled(!self.preferences.showCharacter)
+                toggle("Goes for walks", "Every few minutes it leaves the notch for a slow stroll along the menu bar. Rest the pointer on it to pet it.",
+                       isOn: preferences.catStrolls)
+            }
+            Section {
+                ChoiceGrid {
+                    ForEach(CatMagic.allCases, id: \.self) { magic in
+                        ChoiceTile(title: magic.title, detail: nil, help: magic.detail, badge: magic == .auto ? "shuffle" : nil,
+                                   cat: CatLook(design: chosen.character, color: chosen.characterColor, outfit: .none, magic: magic), isOn: chosen.catMagic == magic) { chosen.catMagic = magic }
                     }
                 }
+            } header: {
+                Text("Magic")
+            } footer: {
+                footnote("\(chosen.catMagic.detail). Lights stay off while your Mac is set to reduce motion.")
             }
             Section {
                 ChoiceGrid {
                     ForEach(Outfit.allCases, id: \.self) { outfit in
-                        ChoiceTile(title: outfit == .auto ? "Auto" : outfit.displayName, help: outfit.displayName,
-                                   design: self.preferences.character, color: self.preferences.characterColor,
-                                   outfit: outfit, isOn: self.preferences.outfit == outfit) {
-                            self.preferences.outfit = outfit
-                        }
+                        ChoiceTile(title: outfit == .auto ? "Auto" : outfit.displayName, detail: nil,
+                                   cat: CatLook(design: chosen.character, color: chosen.characterColor, outfit: outfit, magic: .off), isOn: chosen.outfit == outfit) { chosen.outfit = outfit }
                     }
                 }
             } header: {
@@ -218,7 +226,7 @@ struct SettingsWindowView: View {
                 footnote("Auto follows the season: devil horns in October, antlers in December, a propeller cap at New Year, a flower crown at Easter, heart glasses in summer.")
             }
             Section {
-                toggle("Show the character", isOn: preferences.showCharacter)
+                toggle("Show the cat", isOn: preferences.showCharacter)
                 toggle("Glow behind it", isOn: preferences.showGlow)
                 toggle("Session stats", "Model, context, tool calls and uptime under each session", isOn: preferences.showSessionStats)
                 toggle("Plan usage", "Your 5-hour and 7-day usage in the header", isOn: preferences.showPlanUsage)
@@ -285,6 +293,55 @@ struct SettingsWindowView: View {
         }
     }
 
+    private func toolsPage(preferences: Bindable<Preferences>) -> some View {
+        Form {
+            Section {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        StatusPill(text: keyLockText, tone: keyLockTone)
+                        if model.keyLock.isInstalled {
+                            Button(model.keyLock.isLocked ? "Unlock…" : "Lock Now") {
+                                model.keyLock.isLocked ? model.keyLock.askToUnlock() : model.keyLock.lock()
+                            }
+                        }
+                    }
+                } label: {
+                    Text("KeyLock")
+                    Text("Blocks the keyboard and clicks, while the screen stays on")
+                }
+                toggle("A big cat walks the screen while locked", "The cat leaves the notch, grows, and goes home when you unlock", isOn: preferences.catRoamsWhenLocked)
+                    .disabled(!self.preferences.showCharacter)
+                LabeledContent("See the big cat") {
+                    Button("Show it for 20 seconds") { status.roamCat() }.disabled(!self.preferences.showCharacter)
+                }
+            } header: {
+                Text("Lock")
+            } footer: {
+                footnote("m_notch can lock and can ask for the unlock prompt. Only Touch ID or your password unlocks.")
+            }
+            Section {
+                LabeledContent {
+                    Button(model.recorder.isRecording ? "Stop Recording" : "Record Screen") { status.toggleRecording() }
+                        .disabled(model.recorder.state == .saving)
+                } label: {
+                    Text("Screen recording")
+                    Text(verbatim: recorderText)
+                }
+            } header: {
+                Text("Recording")
+            } footer: {
+                footnote("Movies go to the folder chosen in the ⇧⌘5 toolbar. macOS asks once for Screen Recording, and maybe again after an update.")
+            }
+            Section {
+                toggle("Remember copied texts", "The last \(ClipboardHistory.limit), in the Tools tab of the island", isOn: preferences.clipboardHistory)
+            } header: {
+                Text("Clipboard")
+            } footer: {
+                footnote("Only in memory: quitting m_notch or turning this off forgets them. Texts that password managers mark as private are skipped.")
+            }
+        }
+    }
+
     private func extrasPage(preferences: Bindable<Preferences>) -> some View {
         Form {
             Section {
@@ -330,7 +387,11 @@ struct SettingsWindowView: View {
             Section {
                 toggle("Play sounds", isOn: preferences.soundsEnabled)
                 LabeledContent("Volume") {
-                    Slider(value: preferences.soundVolume, in: 0...1).frame(width: 200)
+                    HStack(spacing: 8) {
+                        Slider(value: preferences.soundVolume, in: 0...1).frame(width: 200)
+                        Text(self.preferences.soundVolume, format: .percent.precision(.fractionLength(0)))
+                            .monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                    }
                 }
                 .disabled(!self.preferences.soundsEnabled)
                 soundPicker("When something needs you", selection: preferences.needsYouSound)
@@ -362,10 +423,9 @@ struct SettingsWindowView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    CharacterPreview(design: self.preferences.character, color: self.preferences.characterColor,
-                                     outfit: self.preferences.outfit, width: 40, headroom: 0.4, interactive: true)
-                        .frame(width: 60, height: 60)
-                        .background(CharacterTileBackground(glow: Color(hex: self.preferences.characterColor.gradientHex.top), cornerRadius: 14))
+                    CharacterPreview(cat: CatLook(design: self.preferences.character, color: self.preferences.characterColor, outfit: self.preferences.outfit, magic: .off),
+                                     size: CGSize(width: 60, height: 60), interactive: true)
+                        .background(CatBackdrop(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "m_notch").font(.system(size: 17, weight: .semibold, design: .rounded))
                         Text(verbatim: "Version \(Updater.currentVersion)").foregroundStyle(.secondary)
@@ -404,7 +464,7 @@ struct SettingsWindowView: View {
             } header: {
                 Text("Thanks to")
             } footer: {
-                footnote("coucou's code is used under the MIT License (LICENSES/coucou-MIT.txt, also inside the app). The six characters are m_notch's own designs.")
+                footnote("coucou's code is used under the MIT License (LICENSES/coucou-MIT.txt, also inside the app). The five cats are m_notch's own designs.")
             }
         }
     }
@@ -482,7 +542,7 @@ struct SettingsWindowView: View {
                     ForEach(Preferences.SoundChoice.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                 }
                 .labelsHidden()
-                .frame(width: 140)
+                .frame(width: 140, alignment: .trailing)
                 Button {
                     SoundPlayer.play(selection.wrappedValue, volume: preferences.soundVolume)
                 } label: {
@@ -516,7 +576,8 @@ struct SettingsWindowView: View {
     }
 
     private func footnote(_ text: String) -> some View {
-        Text(verbatim: text).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Status values
@@ -526,6 +587,27 @@ struct SettingsWindowView: View {
         case .ready: return .good
         case .starting: return .neutral
         case .failed: return .bad
+        }
+    }
+
+    private var keyLockText: String {
+        if let problem = model.keyLock.problem { return problem }
+        guard model.keyLock.isInstalled else { return "Not installed" }
+        return model.keyLock.isLocked ? "Locked" : "Unlocked"
+    }
+
+    private var keyLockTone: StatusPill.Tone {
+        if model.keyLock.problem != nil { return .warning }
+        return model.keyLock.isLocked ? .good : .neutral
+    }
+
+    private var recorderText: String {
+        switch model.recorder.state {
+        case .idle: return "Start and stop it from the notch"
+        case .recording: return "Recording"
+        case .saving: return "Saving"
+        case .saved(let file): return "Saved \(file.lastPathComponent)"
+        case .failed(let reason): return reason
         }
     }
 
@@ -549,10 +631,23 @@ struct SettingsWindowView: View {
     private static func tilde(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
 }
 
-/// One sidebar entry: icon and name, filled with the accent color when selected, tinted on hover.
+/// The system's own sidebar glass.
+struct SidebarGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let glass = NSVisualEffectView()
+        glass.material = .sidebar
+        glass.blendingMode = .behindWindow
+        return glass
+    }
+
+    func updateNSView(_ glass: NSVisualEffectView, context: Context) {}
+}
+
+/// One sidebar entry: icon and name, tinted on hover. The accent color slides to the selected one.
 struct SidebarRow: View {
     let page: SettingsWindowView.Page
     let isSelected: Bool
+    let selection: Namespace.ID
     let action: () -> Void
     @State private var isHovered = false
 
@@ -567,11 +662,17 @@ struct SidebarRow: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? Color.accentColor : Color.primary.opacity(isHovered ? 0.07 : 0)))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                if isSelected {
+                    shape.fill(Color.accentColor).matchedGeometryEffect(id: "selected", in: selection)
+                } else {
+                    shape.fill(Color.primary.opacity(isHovered ? 0.07 : 0))
+                }
+            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { hovering in withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering } }
         .animation(.easeOut(duration: 0.15), value: isSelected)
     }

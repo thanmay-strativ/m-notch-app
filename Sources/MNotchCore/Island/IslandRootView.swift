@@ -22,11 +22,29 @@ struct IslandRootView: View {
     }
 }
 
+/// The shape, the character and its glow all move with the same spring. Springs keep their speed when they are
+/// interrupted, so opening again halfway through a close never jerks.
+@MainActor
 enum IslandAnimation {
-    static let open = Animation.spring(response: 0.5, dampingFraction: 0.72)
-    static let close = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 0.34)
-    static let contentIn = Animation.spring(response: 0.4, dampingFraction: 0.8).delay(0.16)
-    static let contentOut = Animation.easeIn(duration: 0.16)
+    static var isCalm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    static var open: Animation { isCalm ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78) }
+    static var close: Animation { isCalm ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.94) }
+    /// Up behind the top edge, before the island drops down on another screen.
+    static let tuckTime: TimeInterval = 0.17
+    static var tuck: Animation { isCalm ? .easeOut(duration: tuckTime) : .timingCurve(0.5, 0, 0.75, 0.6, duration: tuckTime) }
+    /// A new page arrives while the old one leaves, a touch later.
+    static let contentIn = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.28).delay(0.04)
+    static let contentOut = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
+    static let tab = Animation.spring(response: 0.3, dampingFraction: 0.82)
+
+    static func shape(isOpening: Bool) -> Animation { isOpening ? open : close }
+
+    /// Everything inside the open island. It is gone before the shape gets small, so no text is squeezed on the way out.
+    static var content: AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .scale(scale: isCalm ? 1 : 0.97, anchor: .top)).animation(contentIn),
+                    removal: .opacity.animation(contentOut))
+    }
     static let calendarSwitch = Animation.spring(response: 0.38, dampingFraction: 0.86)
 }
 
@@ -42,15 +60,22 @@ struct IslandContainer: View {
     @State private var cornerRadius: CGFloat = IslandLayout.compactCorner
     @State private var bounceOffset: CGFloat = 0
 
-    private enum Layer: Hashable { case list, request, diff, settings, calendar, music }
+    /// Layers shown since the island opened. The others are not built at all, which keeps opening fast.
+    @State private var visitedLayers: Set<Layer> = []
+
+    private enum Layer: Hashable { case list, request, diff, settings, calendar, music, tools }
 
     private var openDiff: (FileDiff, Session)? { IslandLayout.openDiff(model: model, store: store) }
 
     private var activeLayer: Layer {
         if model.showingSettings { return .settings }
         if IslandLayout.shownRequest(model: model, store: store) != nil { return .request }
-        if model.showingCalendar { return .calendar }
-        if model.showingMusic && model.nowPlaying != nil { return .music }
+        switch model.page {
+        case .calendar: return .calendar
+        case .music where model.nowPlaying != nil: return .music
+        case .tools: return .tools
+        case .sessions, .music: break
+        }
         return openDiff == nil ? .list : .diff
     }
 
@@ -62,34 +87,43 @@ struct IslandContainer: View {
                 .fill(Color.black)
                 .opacity(model.mode == .hidden && !model.hasNotch ? 0 : 1)
 
-            if model.mode == .expanded {
-                expandedContentView
-                    .frame(width: islandWidth, height: islandHeight, alignment: .topLeading)
-                    .clipShape(IslandShape(width: islandWidth, height: islandHeight, cornerRadius: cornerRadius))
-                    .transition(.opacity)
-                IslandHeader(model: model, store: store, preferences: preferences, status: status, actions: actions)
-                    .frame(width: islandWidth, height: IslandLayout.headerHeight(notchHeight: model.notchHeight))
-                    .transition(.opacity)
+            // Laid out once at full size and uncovered by the growing shape: text never wraps anew on the way. The clip
+            // stays outside the condition, so content that fades out is cut by the shrinking shape too.
+            ZStack(alignment: .topLeading) {
+                if model.mode == .expanded {
+                    ZStack(alignment: .topLeading) {
+                        expandedContentView
+                            .frame(height: IslandLayout.openHeight(model: model, store: store), alignment: .topLeading)
+                        IslandHeader(model: model, store: store, preferences: preferences, status: status, actions: actions)
+                            .frame(height: IslandLayout.headerHeight(notchHeight: model.notchHeight))
+                    }
+                    .frame(width: IslandLayout.expandedWidth)
+                    .transition(IslandAnimation.content)
+                }
             }
+            .frame(width: islandWidth, height: islandHeight, alignment: .top)
+            .clipShape(IslandShape(width: islandWidth, height: islandHeight, cornerRadius: cornerRadius))
 
             Group {
                 if model.mode == .compact {
-                    CompactStatusView(store: store)
+                    CompactStatusView(store: store, model: model)
                         .position(x: islandWidth - IslandLayout.compactEarWidth / 2, y: islandHeight / 2)
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: model.mode == .compact)
+            .animation(model.mode == .compact ? IslandAnimation.contentIn : IslandAnimation.contentOut, value: model.mode == .compact)
 
             if preferences.showCharacter {
                 BotPlacementView(model: model, preferences: preferences, islandSize: CGSize(width: islandWidth, height: islandHeight))
             }
         }
         .frame(width: islandWidth, height: islandHeight, alignment: .topLeading)
-        .offset(y: bounceOffset)
+        .offset(y: bounceOffset - (model.isTucked && !IslandAnimation.isCalm ? islandHeight + 12 : 0))
+        .opacity(model.isTucked && IslandAnimation.isCalm ? 0 : 1)
         .onChange(of: model.mode) { oldMode, newMode in
             let target = targetSize
-            withAnimation(newMode < oldMode ? IslandAnimation.close : IslandAnimation.open) {
+            if newMode != .expanded { visitedLayers = [] }
+            withAnimation(IslandAnimation.shape(isOpening: newMode > oldMode)) {
                 islandWidth = target.width
                 islandHeight = target.height
                 cornerRadius = newMode == .expanded ? IslandLayout.expandedCorner : IslandLayout.compactCorner
@@ -108,6 +142,7 @@ struct IslandContainer: View {
             islandHeight = target.height
         }
         .onChange(of: model.bounceCount) { _, _ in bounce() }
+        .onChange(of: activeLayer) { oldLayer, _ in visitedLayers.insert(oldLayer) }
         .onAppear {
             let target = targetSize
             islandWidth = target.width
@@ -131,6 +166,7 @@ struct IslandContainer: View {
             if preferences.showNowPlaying {
                 layer(.music) { NowPlayingView(model: model, actions: actions) }
             }
+            layer(.tools) { ToolsView(model: model, preferences: preferences, actions: actions) }
         }
         .padding(.top, top)
         .padding(.leading, preferences.showCharacter ? IslandLayout.contentLeading : 16)
@@ -142,10 +178,15 @@ struct IslandContainer: View {
     /// island (quick settings) would grow the stack, and the shown card would center itself below the visible area.
     private func layer<Content: View>(_ kind: Layer, @ViewBuilder content: () -> Content) -> some View {
         let isActive = activeLayer == kind
-        return content()
+        return ZStack(alignment: .topLeading) {
+            if isActive || visitedLayers.contains(kind) {
+                content()
+                    .opacity(isActive ? 1 : 0)
+                    .scaleEffect(isActive ? 1 : 0.97)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
+        }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-            .opacity(isActive ? 1 : 0)
-            .scaleEffect(isActive ? 1 : 0.97)
             .allowsHitTesting(isActive)
             .animation(isActive ? IslandAnimation.contentIn : IslandAnimation.contentOut, value: activeLayer)
     }
@@ -179,15 +220,23 @@ struct IslandContainer: View {
     }
 }
 
-/// Right ear of the compact island: a terminal command result for a minute after it ends,
-/// otherwise how many requests wait for you (nothing when none do).
+/// Right ear of the compact island: the time of a running screen recording, a terminal command result for a minute
+/// after it ends, otherwise how many requests wait for you (nothing when none do).
 struct CompactStatusView: View {
     static let commandFreshness: TimeInterval = 60
     let store: SessionStore
+    let model: IslandModel
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
-            if let command = store.finishedCommand,
+            if let startedAt = model.recorder.startedAt {
+                HStack(spacing: 4) {
+                    Circle().fill(Palette.danger).frame(width: 7, height: 7)
+                    Text(startedAt, style: .timer).font(.system(size: 10.5, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundColor(Palette.text)
+                        .fixedSize()
+                }
+            } else if let command = store.finishedCommand,
                context.date.timeIntervalSince(command.finishedAt) < Self.commandFreshness {
                 earLabel(icon: command.succeeded ? "checkmark" : "xmark", text: command.durationText,
                          color: command.succeeded ? Palette.done : Palette.danger)
@@ -214,38 +263,29 @@ struct BotPlacementView: View {
     let model: IslandModel
     let preferences: Preferences
     let islandSize: CGSize
-    private let overhang: CGFloat = 40
 
     var body: some View {
         let placement = IslandLayout.botPlacement(mode: model.mode, islandSize: islandSize,
                                                   notchHeight: model.notchHeight, hasNotch: model.hasNotch)
-        let canvasSize = placement.diameter / 0.6
+        let moving = IslandAnimation.shape(isOpening: model.mode == .expanded)
         ZStack {
             if model.mode == .expanded && preferences.showGlow {
                 Circle()
                     .fill(RadialGradient(gradient: Gradient(stops: [.init(color: glowColor, location: 0), .init(color: .clear, location: 0.62)]),
                                          center: .center, startRadius: 0, endRadius: placement.diameter * 1.1))
                     .frame(width: placement.diameter * 2.2, height: placement.diameter * 2.2)
-                    .blur(radius: 6)
                     .opacity(model.botState == .idle ? 0.15 : 0.65)
                     .position(placement.center)
                     .animation(.easeInOut(duration: 0.4), value: model.botState)
+                    .transition(IslandAnimation.content)
             }
-            if preferences.character.isCat {
-                let cat = IslandLayout.catPlacement(mode: model.mode, islandSize: islandSize, notchHeight: model.notchHeight)
-                let size = CatCanvas.size(radius: cat.radius)
-                CatIslandView(model: model, preferences: preferences, puppet: model.cat)
-                    .frame(width: size.width, height: size.height)
-                    .opacity(model.isCatOut ? 0 : placement.opacity)
-                    .position(x: cat.feet.x, y: cat.feet.y + size.height * (0.5 - CatCanvas.floor))
-                    .animation(IslandAnimation.open, value: placement)
-            } else {
-                BotCanvasView(model: model, preferences: preferences, particleOverhang: overhang)
-                    .frame(width: canvasSize, height: canvasSize + overhang)
-                    .opacity(placement.opacity)
-                    .position(x: placement.center.x, y: placement.center.y - overhang / 2)
-                    .animation(IslandAnimation.open, value: placement)
-            }
+            let cat = IslandLayout.catPlacement(mode: model.mode, islandSize: islandSize, notchHeight: model.notchHeight)
+            let size = CatCanvas.size(radius: cat.radius)
+            CatIslandView(model: model, preferences: preferences, puppet: model.cat)
+                .frame(width: size.width, height: size.height)
+                .opacity(model.isCatOut ? 0 : placement.opacity)
+                .position(x: cat.feet.x, y: cat.feet.y + size.height * (0.5 - CatCanvas.floor))
+                .animation(moving, value: placement)
         }
         .allowsHitTesting(false)
     }
@@ -291,12 +331,13 @@ extension IslandLayout {
             case .plan: return .plan
             }
         }
-        if model.showingCalendar {
+        if model.page == .calendar {
             let agenda = DayAgenda(day: model.calendarDay, events: model.weekEvents, now: Date())
             return .calendar(timedEvents: agenda.timed.count, hasAllDay: !agenda.allDay.isEmpty,
                              hasNowLine: agenda.nowLineIndex != nil)
         }
-        if model.showingMusic && model.nowPlaying != nil { return .music }
+        if model.page == .music && model.nowPlaying != nil { return .music }
+        if model.page == .tools { return .tools(clips: model.clipboard.clips.count) }
         let banners = (model.nextMeeting == nil ? 0 : 1) + (store.finishedCommand == nil ? 0 : 1) + (model.nowPlaying == nil ? 0 : 1)
         return openDiff(model: model, store: store) == nil
             ? .list(rows: store.sessions.count, rowHeight: model.rowHeight, banners: banners) : .diff
@@ -304,7 +345,11 @@ extension IslandLayout {
 
     @MainActor
     static func currentSize(model: IslandModel, store: SessionStore) -> CGSize {
-        size(mode: model.mode, notchWidth: model.notchWidth, notchHeight: model.notchHeight,
-             expandedHeight: expandedHeight(for: expandedContent(model: model, store: store), notchHeight: model.notchHeight))
+        size(mode: model.mode, notchWidth: model.notchWidth, notchHeight: model.notchHeight, expandedHeight: openHeight(model: model, store: store))
+    }
+
+    @MainActor
+    static func openHeight(model: IslandModel, store: SessionStore) -> CGFloat {
+        expandedHeight(for: expandedContent(model: model, store: store), notchHeight: model.notchHeight)
     }
 }

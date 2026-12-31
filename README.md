@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/logo.png" width="128" alt="The m_notch logo: Pip glowing inside a black notch island">
+  <img src="docs/media/logo.png" width="128" alt="The m_notch logo: Mikan, a fluffy ginger cat, under a black notch">
 </p>
 
 <h1 align="center">m_notch</h1>
@@ -36,7 +36,8 @@ With m_notch, the notch grows into an island that shows the question right away.
 - 📅 **Calendar:** today's meetings with a Join button.
 - 🎵 **Now playing:** Music, Spotify or YouTube in Chrome, with play, pause and seek.
 - ⏱ **Terminal commands:** a check or a cross when a long command (tests, builds) finishes.
-- 🐾 **A small buddy:** ten characters that react to what Claude is doing. The cats even go for walks.
+- 🧰 **Tools:** lock the Mac with KeyLock, record the screen, and get back a text you copied earlier.
+- 🐾 **A fluffy cat:** five cats that react to what Claude is doing and go for walks.
 
 ## Install
 
@@ -97,7 +98,7 @@ Changed a file? Click its chip (`views.py +12 -3`) to see the diff, then **Open 
 
 When you move the pointer away, the island shrinks to a small bar: your buddy on the left, and on the right a check or a cross when a long terminal command ends, or an orange count when requests wait for you. After a few quiet seconds it hides completely.
 
-<p align="center"><img src="docs/media/island-compact.png" width="720" alt="The small island with the character and session dots"></p>
+<p align="center"><img src="docs/media/island-compact.png" width="720" alt="The small island with the cat and session dots"></p>
 
 ### Calendar
 
@@ -115,15 +116,34 @@ Whatever shows in Control Center's "Now Playing" (Music, Spotify, a YouTube vide
 
 Install the zsh hook in **Settings → Extras**. When a command that ran 30 seconds or more ends, the island shows it, for example `pytest -x  web-app  failed (exit 1) after 2m 10s`. Editors, ssh, REPLs and commands you stop with Ctrl-C are skipped.
 
+### Tools: lock, record, clipboard
+
+The tab with four squares:
+
+- **Record screen** records the screen you are on. While it runs, the notch shows a red dot and the time; click **Stop recording** there, in the island's top band or in the menu bar menu. The movie goes to the folder you chose in the ⇧⌘5 toolbar. macOS asks once for Screen Recording.
+- **Capture…** opens the same toolbar as ⇧⌘5, for screenshots or a part of the screen.
+- **Lock Mac** shows up when [KeyLock](#keylock) is installed.
+- **Clipboard** keeps the last 20 texts you copied; click one to copy it again. It is off until you turn it on.
+
+<p align="center"><img src="docs/media/tools.png" width="720" alt="The Tools tab with Lock Mac, Record screen, Capture and the clipboard"></p>
+
+#### KeyLock
+
+KeyLock is a separate app that blocks the keyboard and mouse clicks while the screen stays on. With a KeyLock version that knows m_notch, **Lock Mac** locks, and **Unlock…** shows its prompt. m_notch can never unlock by itself: that always takes Touch ID or your password. Clicks are blocked while locked, so usually you just press any key.
+
+While the Mac is locked, a cat leaves the notch, grows big and walks over the whole screen. It hides while the Touch ID prompt is up and goes home when you unlock. Try it without locking: **Settings → Tools → Show it for 20 seconds**. The same page turns it off.
+
 ### Pick your buddy
 
-Ten characters of our own, each with its own shape and eye color: Pip the bean, Neko the cat, Bun the bunny, Boo the ghost, Beep the robot, Momo the steamed bun, and four more cats with their own fur: Mikan the ginger tabby, Sumi the tuxedo cat, Miso the siamese kitten and Hana the calico. Each one looks at your pointer, thinks while Claude works, bounces when it needs you and celebrates when it is done. Click it for a random trick (three quick clicks make it dizzy). Choose one, its color and an outfit in **Settings → Appearance**.
+Five fat, fluffy cats of our own: Mikan the ginger tabby, Sumi the tuxedo cat, Miso the siamese kitten, Hana the calico, and Neko, who wears any color you pick. Your cat looks at your pointer, thinks while Claude works, bounces when it needs you and celebrates when it is done. Click it for a random trick (three quick clicks make it dizzy).
 
-<p align="center"><img src="docs/media/characters.gif" width="720" alt="Six of the characters: Pip, Neko, Bun, Boo, Beep and Momo, blinking and moving"></p>
+Its magic picks itself: on **Auto** the light around the cat changes every minute or so, and each time it leaves the notch or comes home. **Fireflies** drift and blink, **Stardust** circles in pastels, **Moonlight** brings a small moon, **Aurora** waves northern lights, **Blossom** lets cherry petals fall and **Bubbles** rise and pop. Like one best? Pick it, or turn magic **Off**, in **Settings → Appearance** or behind the gear.
 
-**The cats are whole cats, and they go for walks.** A cat sits in the notch, types on a tiny laptop while Claude works, waves when Claude needs you, washes and naps. Every few minutes it leaves the notch for a slow stroll along the menu bar (only there, never over your windows): it toddles (leaving stardust where its paws land), sits, casts a little spell, washes, naps, stretches, hops round and comes back through a glowing magic circle. It never blocks a click, stays out of full-screen apps, and runs home at once when Claude needs you. Rest the pointer on it to pet it. Try **Settings → Appearance → Take a walk**. To stop the walks, turn off **Goes for walks** there, or **Cat goes for walks** in the menu bar menu.
+**Click the cat** in the open island and it casts a spell, never the same one twice in a row: fireworks, butterflies, a shower of shooting stars, hearts that wind around it, floating in a ring of light, or melting into sparks and flashing back. For example, three quick clicks set off fireworks, hearts and butterflies at once.
 
-<p align="center"><img src="docs/media/cats.png" width="720" alt="The five cats walking, sitting, washing, napping and stretching"></p>
+**They go for walks.** The cat sits in the notch, types on a tiny laptop while Claude works, waves when Claude needs you, washes and naps. Every few minutes it leaves the notch for a slow stroll along the menu bar (only there; the whole screen is for when [KeyLock](#keylock) has the Mac locked): it toddles (leaving small lights where its paws land), sits, casts a little spell, washes, naps, stretches, hops round and comes back in a swirl of light. It never blocks a click, stays out of full-screen apps, and runs home at once when Claude needs you. Rest the pointer on it to pet it. Try **Settings → Appearance → Take a walk**. To stop the walks, turn off **Goes for walks** there, or **Cat goes for walks** in the menu bar menu.
+
+<p align="center"><img src="docs/media/cats.png" width="720" alt="The five cats, and the three kinds of light around them"></p>
 
 <details>
 <summary><b>See all 10 outfits</b></summary>
@@ -135,10 +155,10 @@ Pick **Auto** and the outfit follows the season: devil horns in October, antlers
 
 ## Settings
 
-Click the menu bar icon, then **Settings…**. Everything is grouped like System Settings: pick your character and outfit, connect Claude Code and Codex (including a custom settings folder), turn extras on and off, and check for updates.
+Click the menu bar icon, then **Settings…**. Everything is grouped like System Settings: pick your cat, its magic and its outfit, connect Claude Code and Codex (including a custom settings folder), turn tools and extras on and off, and check for updates. The window is light; **General → Dark settings window** makes it dark.
 
 <p align="center">
-  <img src="docs/media/settings-appearance.png" width="49%" alt="Appearance settings with characters, colors and outfits">
+  <img src="docs/media/settings-appearance.png" width="49%" alt="Appearance settings: the cat on its stage, and tiles for cats, magic and outfits">
   <img src="docs/media/settings-agents.png" width="49%" alt="Agents settings with the Claude and Codex settings folders and hook status">
 </p>
 
@@ -158,11 +178,11 @@ The answer shortcuts only work while a request is waiting, so they never clash w
 
 m_notch checks GitHub for a new version once a day. When one is out, it asks **Install and Relaunch?**: it downloads the new version, checks its SHA-256 fingerprint, replaces itself and opens again. You can also click **Check for Updates…** in the menu bar, or turn the daily check off in **Settings → About**.
 
-> After an update, macOS may ask again for Accessibility (used to raise the exact project window) and Calendars. That is because the app is signed on this Mac, not with a paid Apple certificate, so every version looks new to macOS. Just allow it again.
+> After an update, macOS may ask again for Accessibility (used to raise the exact project window), Calendars and Screen Recording. That is because the app is signed on this Mac, not with a paid Apple certificate, so every version looks new to macOS. Just allow it again.
 
 ## Privacy
 
-Everything stays on your Mac. The hook server only listens on `127.0.0.1` and needs a secret token, now playing is read locally, and the calendar is read from the Calendar app. The only thing m_notch sends out is the daily update check to GitHub.
+Everything stays on your Mac. The hook server only listens on `127.0.0.1` and needs a secret token, now playing is read locally, and the calendar is read from the Calendar app. The clipboard list is off by default, lives only in memory, skips texts that password managers mark as private, and is hidden while the Mac is locked. The only thing m_notch sends out is the daily update check to GitHub.
 
 <details>
 <summary><b>Build from source</b></summary>
@@ -204,6 +224,9 @@ These need a real Mac and cannot run as unit tests:
 - [ ] Calendar: real events show with their colors, days and weeks slide smoothly, Join opens the call.
 - [ ] Now playing: a YouTube video in Chrome shows up, and pause, next, previous and seeking work.
 - [ ] Terminal hook: `sleep 31; false` in a new terminal tab shows a red cross with "failed (exit 1) after 31s".
+- [ ] Two screens: move the pointer to the other one with the island small, and right after it was open. It slides up, then drops down there.
+- [ ] Tools: record a few seconds on each screen, stop from the notch, and play the movie.
+- [ ] KeyLock: Lock Mac locks, the big cat walks, a key press shows Touch ID with no cat over it, and the cat goes home after unlocking.
 - [ ] Update: with an older version installed, **Check for Updates…** offers the new one and relaunches into it.
 </details>
 
@@ -211,6 +234,6 @@ These need a real Mac and cannot run as unit tests:
 
 m_notch stands on the shoulders of these open source projects. Thank you!
 
-- **[coucou](https://github.com/Louis-CFM/coucou)** by Louis Raillé: the notch island, its animations and the character engine are ported from coucou, under the MIT License (see [`LICENSES/coucou-MIT.txt`](LICENSES/coucou-MIT.txt)). coucou's own Mochi character, names, icon and sounds are not used: m_notch's characters are its own designs.
+- **[coucou](https://github.com/Louis-CFM/coucou)** by Louis Raillé: the notch island, its animations and the character engine are ported from coucou, under the MIT License (see [`LICENSES/coucou-MIT.txt`](LICENSES/coucou-MIT.txt)). coucou's own Mochi character, names, icon and sounds are not used: m_notch's cats are its own designs.
 - **[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)** by ungive: the idea of reading "Now Playing" through the system's `/usr/bin/perl`, which still works since macOS 15.4 locked it down.
 - **[boring.notch](https://github.com/TheBoredTeam/boring.notch)**: inspiration for putting music and a calendar in the notch.

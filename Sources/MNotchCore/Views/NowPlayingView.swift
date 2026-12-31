@@ -79,13 +79,13 @@ struct NowPlayingRow: View {
                     .frame(width: 20, height: 20)
                     .background(Color.white.opacity(0.1)).clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .help(track.isPlaying ? "Pause" : "Play")
         }
         .bannerStyle()
         .opacity(track.isPlaying ? 1 : 0.7)
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { actions.showMusic() } }
+        .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { actions.show(.music) } }
     }
 }
 
@@ -270,7 +270,7 @@ struct ControlButton: View {
                 .background(Circle().fill(isPrimary ? Palette.text : Color.white.opacity(isHovered ? 0.16 : 0.08)))
                 .scaleEffect(isHovered ? 1.06 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { hovering in withAnimation(.easeOut(duration: 0.15)) { isHovered = hovering } }
         .help(help)
     }

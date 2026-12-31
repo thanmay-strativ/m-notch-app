@@ -142,7 +142,7 @@ extension BotEngine {
 
     /// Body-space context for the outfit, fading and dropping in from above while it arrives.
     private func outfitStage(context: GraphicsContext, size: CGSize) -> (context: GraphicsContext, head: MochiH)? {
-        guard outfit != .none, outfit != .auto, !isMini, outfitPresence > 0.01, morph < 0.5 else { return nil }
+        guard outfit != .none, outfit != .auto, outfitPresence > 0.01 else { return nil }
         let radius = size.width * 0.3
         let center = bodyCenter(size: size)
         let head = MochiH(R: radius, yaw: yaw, pitch: pitch, physDx: physDx, physDy: physDy)
@@ -196,7 +196,7 @@ extension BotEngine {
         var capContext = context
         let edge = frontArc(ring(head, y: bandHeight, scale: 1.05))
         capContext.clip(to: regionAbove(edge, head: head))
-        let outline = mochiPath(rx: head.rx * 1.05, ry: head.ry * 1.05, morph: 0, R: head.R)
+        let outline = catHeadPath(rx: head.rx * 1.05, ry: head.ry * 1.05)
         capContext.fill(outline, with: shading)
         capContext.fill(outline, with: .radialGradient(Gradient(colors: [.white.opacity(0.35), .clear]),
                                                        center: CGPoint(x: head.rx * 0.3, y: -head.ry * 0.8),
@@ -213,7 +213,7 @@ extension BotEngine {
                                                     startPoint: CGPoint(x: 0, y: -head.ry), endPoint: CGPoint(x: 0, y: 0)))
         var panelContext = context
         panelContext.clip(to: regionAbove(frontArc(ring(head, y: 0.45, scale: 1.05)), head: head))
-        panelContext.clip(to: mochiPath(rx: head.rx * 1.05, ry: head.ry * 1.05, morph: 0, R: head.R))
+        panelContext.clip(to: catHeadPath(rx: head.rx * 1.05, ry: head.ry * 1.05))
         for (center, color) in [(CGFloat(0), OutfitPalette.capYellow), (.pi / 2, OutfitPalette.capBlue), (-.pi / 2, OutfitPalette.capGreen)] {
             let left = (0...10).map { step in mProj(head, mSurf(0.45 + CGFloat(step) * 0.055, center - 0.4, 1.06)) }
             let right = (0...10).map { step in mProj(head, mSurf(0.45 + CGFloat(step) * 0.055, center + 0.4, 1.06)) }
@@ -503,7 +503,7 @@ extension BotEngine {
                                              startPoint: CGPoint(x: 0, y: -head.ry), endPoint: CGPoint(x: 0, y: bandBottom[0].y)))
         let bandTop = bandBottom.map { CGPoint(x: $0.x, y: $0.y - bandHeight) }
         var bandLines = context
-        bandLines.clip(to: mochiPath(rx: head.rx * 1.05, ry: head.ry * 1.05, morph: 0, R: head.R))
+        bandLines.clip(to: catHeadPath(rx: head.rx * 1.05, ry: head.ry * 1.05))
         var bandEdge = Path()
         bandEdge.addLines(bandTop)
         bandLines.stroke(bandEdge, with: .color(OutfitPalette.chefLine), lineWidth: max(0.6, radius * 0.025))

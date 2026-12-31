@@ -9,6 +9,8 @@ final class IslandActions {
     private let model: IslandModel
     private let preferences: Preferences
     private let logger = Logger(subsystem: "local.mnotch", category: "actions")
+    /// Set by the island controller: starts or stops recording the screen the island is on.
+    var toggleRecording: () -> Void = {}
     /// Set by the island controller: hands play/pause, next and previous to the now playing helper.
     var onMediaCommand: (NowPlayingCommand) -> Void = { _ in }
 
@@ -54,14 +56,18 @@ final class IslandActions {
         }
     }
 
-    /// Opens the calendar tab on today. A waiting request steps aside, like with the house tab.
+    /// Opens the calendar tab on today. A waiting request steps aside, like with every tab.
     func showCalendar() {
         model.calendarDay = Calendar.current.startOfDay(for: Date())
-        model.showingCalendar = true
-        model.showingMusic = false
+        show(.calendar)
+    }
+
+    func show(_ page: IslandModel.Page) {
+        model.page = page
         model.showingSettings = false
         model.openDiff = nil
         if !store.pending.isEmpty { model.requestsHidden = true }
+        if page == .tools { model.keyLock.refresh() }
     }
 
     /// Moves the calendar tab to another day with a slide. A leaving view keeps the slide direction of its last
@@ -73,15 +79,6 @@ final class IslandActions {
         DispatchQueue.main.async { [model] in
             withAnimation(IslandAnimation.calendarSwitch) { model.calendarDay = startOfDay }
         }
-    }
-
-    /// Opens the music tab. A waiting request steps aside, like with the house tab.
-    func showMusic() {
-        model.showingMusic = true
-        model.showingCalendar = false
-        model.showingSettings = false
-        model.openDiff = nil
-        if !store.pending.isEmpty { model.requestsHidden = true }
     }
 
     /// Play/pause and seeking show right away; the helper's next report confirms them.

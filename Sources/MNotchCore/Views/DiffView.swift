@@ -22,7 +22,7 @@ struct DiffView: View {
                             .frame(width: 20, height: 20)
                             .background(Color.white.opacity(0.08)).clipShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                 }
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {

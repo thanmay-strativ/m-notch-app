@@ -1,6 +1,6 @@
 import AppKit
 
-/// Menu bar icon and its menu: hook health, install/repair, screen choice, keep awake, updates, quit.
+/// Menu bar icon and its menu: hook health, install/repair, screen choice, keep awake, lock, recording, updates, quit.
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
     private let coordinator: AppCoordinator
@@ -53,11 +53,19 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         awakeItem.state = coordinator.preferences.keepAwake ? .on : .off
         menu.addItem(awakeItem)
-        if coordinator.preferences.character.isCat && coordinator.preferences.showCharacter {
+        if coordinator.preferences.showCharacter {
             let walksItem = action("Cat goes for walks") { [weak self] in self?.coordinator.preferences.catStrolls.toggle() }
             walksItem.state = coordinator.preferences.catStrolls ? .on : .off
             menu.addItem(walksItem)
         }
+        menu.addItem(.separator())
+        let keyLock = coordinator.model.keyLock
+        if keyLock.isInstalled {
+            menu.addItem(action(keyLock.isLocked ? "Unlock Mac…" : "Lock Mac") { keyLock.isLocked ? keyLock.askToUnlock() : keyLock.lock() })
+        }
+        menu.addItem(action(coordinator.model.recorder.isRecording ? "Stop Recording" : "Record Screen") { [weak self] in
+            self?.coordinator.status.toggleRecording()
+        })
         menu.addItem(.separator())
         menu.addItem(action("Settings…") { [weak self] in self?.coordinator.openSettingsWindow() })
         if case .available(let update) = coordinator.status.updateState {

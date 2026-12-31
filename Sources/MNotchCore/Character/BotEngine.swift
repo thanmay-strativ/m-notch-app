@@ -68,7 +68,7 @@ struct BotStateCfg {
 }
 
 enum EyeShape: String {
-    case pill, wide, dot, line, flat, happy, closed, spiral, heart, star, tired, wink, cup
+    case pill, wide, line, flat, happy, closed, heart, star, tired, wink
 }
 
 enum BadgeType {
@@ -102,12 +102,11 @@ enum BadgeGlyph {
 enum MochiConst {
     static let eyeW: CGFloat  = 0.25
     static let eyeH: CGFloat  = 0.27
-    static let eyeSp: CGFloat = 0.37
     static let eyeP: CGFloat  = -0.12
-    static let baseTop    = CGColor(red: 0.929, green: 0.929, blue: 0.937, alpha: 1)  // #EDEDEF
-    static let baseBottom = CGColor(red: 0.769, green: 0.773, blue: 0.792, alpha: 1)  // #C4C5CA
+    /// Half sizes of the head, in head radii.
+    static let headWidth: CGFloat = 1.14
+    static let headHeight: CGFloat = 0.96
     static let ink        = CGColor(red: 0.102, green: 0.082, blue: 0.071, alpha: 1)  // #1A1412
-    static let miniInk    = CGColor(red: 0.063, green: 0.075, blue: 0.102, alpha: 1)  // #10131A
 }
 
 // MARK: - Bot state configs
@@ -182,42 +181,27 @@ let BotStates: [BotState: BotStateCfg] = [
         glow: CGColor(red:0.580,green:0.635,blue:0.722,alpha:1), glowOpacity:0.2,
         bounces:false, scans:false, breathes:true, zz:true, sweat:false,
         look:nil, tilt:0, sound:"sleep"),
-    .dizzy: BotStateCfg(
-        color: CGColor(red:0.957,green:0.447,blue:0.714,alpha:1), tint:0.7,
-        eye:.spiral, badge:nil,
-        badgeColor: .white,
-        glow: CGColor(red:0.957,green:0.447,blue:0.714,alpha:1), glowOpacity:0.55,
-        bounces:false, scans:false, breathes:false, zz:false, sweat:false,
-        look:nil, tilt:0, sound:"dizzy"),
 ]
 
 // MARK: - Bot engine
 
 @MainActor
 final class BotEngine: ObservableObject {
-    var isMini: Bool = false
-    var bodyColor: CGColor? = nil    // override for mini bots
-    var onDizzy: (() -> Void)?
     var bodyTop = Color(hex: "#F0A88C")
     var bodyBottom = Color(hex: "#C9653F")
 
     // Animation state (mirrors prototype 's' object)
     var yaw:    CGFloat = 0
     var pitch:  CGFloat = 0
-    var roll:      CGFloat = 0
-    var rollTurns: CGFloat = 1
     var tilt:   CGFloat = 0
     var open:   CGFloat = 1          // eye open amount
     var sx:     CGFloat = 1          // scale X
     var sy:     CGFloat = 1          // scale Y
     var oy:     CGFloat = 0          // offset Y (bounce)
     var ox:     CGFloat = 0          // offset X (shake)
-    var tint:   CGFloat = 0
-    var morph:  CGFloat = 0          // morph to rect (for upload bucket)
-    var hands:  CGFloat = 0
     var blush:  CGFloat = 0
     var outfit: Outfit = .none
-    var design: CharacterDesign = .pip
+    var design: CharacterDesign = .mikan
     var cat = CatLife()
     var es:     CGFloat = 1          // eye scale
     var badgeS: CGFloat = 0          // badge scale
@@ -231,7 +215,6 @@ final class BotEngine: ObservableObject {
     private var physVy: CGFloat = 0
     private var prevYaw: CGFloat = 0
     private var prevOy: CGFloat = 0
-    private var prevRoll: CGFloat = 0
 
     // Targets
     var tgYaw:    CGFloat = 0
@@ -241,19 +224,6 @@ final class BotEngine: ObservableObject {
     var tgSx:     CGFloat = 1
     var tgEs:     CGFloat = 1   // eye-scale target (hover love: 1.08, normal: 1)
 
-    // Particle canvas overhang (extra canvas height at top for hearts to fly into)
-    var particleOverhang: CGFloat = 0
-
-    // Mouth spring (fraction of R: 0=closed, 0.20=hover, 0.42=open, 0.50=overopen)
-    var slotH: CGFloat = 0           // current height (fraction of R)
-    var slotHTarget: CGFloat = 0     // spring target
-    var slotHVel: CGFloat = 0        // spring velocity (fraction of R / s)
-    var isChewing: Bool = false       // true for ~800ms after gulp swallow
-
-    // Color (animated)
-    var col:  (CGFloat, CGFloat, CGFloat) = (0.902, 0.914, 0.933)  // idle
-    var colT: (CGFloat, CGFloat, CGFloat) = (0.902, 0.914, 0.933)
-
     // State
     var state: BotState = .idle
     var cfg: BotStateCfg = BotStates[.idle]!
@@ -261,9 +231,6 @@ final class BotEngine: ObservableObject {
     // Eye override (emote)
     var eyeOverride: EyeShape? = nil
     var eyeOverrideUntil: Double = 0   // CACurrentMediaTime()
-    var permanentEye: EyeShape? = nil   // restored after temporary emote/blink expires
-    var permanentEmote: BotEmote? = nil // stored so doMiniBehaviorLoop can switch on it
-    var miniNextBehavior: Double = 0    // CACurrentMediaTime() of next periodic mini action
 
     // Badge animation
     var badge: BadgeType? = nil
@@ -288,22 +255,8 @@ final class BotEngine: ObservableObject {
     var lastTime: Double = CACurrentMediaTime()
     var t0: Double = CACurrentMediaTime() - Double.random(in: 0...5)
     var nextBlink: Double = CACurrentMediaTime() + 1.5 + Double.random(in: 0...2)
-    var waveUntil: Double = 0
-    var waveStart: Double = 0     // CACurrentMediaTime() when wave animation began
-    var greetToken: Int = 0       // incremented to invalidate stale greet closures
     var lastAmbient: Double = 0
 
-    // Slap tracking (for dizzy on 3 slaps)
-    var slapTimes: [Double] = []
-    var lastClickReaction: ClickReaction?
-
-    // Dancing (Apple Music)
-    var isDancing: Bool = false
-    var dancingLevel: CGFloat = 0   // 0→1 over 0.3s, 1→0 over 0.5s
-
-    // Mini wandering look (random, ignores mouse)
-    var miniLookTarget: CGPoint = .zero
-    var miniLookNextTime: Double = 0
 
     // MARK: - Public API
 
@@ -312,14 +265,11 @@ final class BotEngine: ObservableObject {
         let prev = state
         state = newState
         cfg = BotStates[newState]!
-        colT = cgColorToTuple(cfg.color)
-        setTarget(key: "tint", value: cfg.tint)
-        setTarget(key: "tilt", value: cfg.tilt)
         setBadge(cfg.badge)
 
         switch newState {
         case .finished:
-            doRoll(duration: 950, turns: 1)
+            cat.jumps += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.emit(.spark, count: 5)
             }
@@ -335,8 +285,6 @@ final class BotEngine: ObservableObject {
                 TweenKey(target: -0.2, duration: 150, ease: Ease.out),
                 TweenKey(target: 0,    duration: 300, ease: Ease.back),
             ])
-        case .dizzy:
-            doRoll(duration: 1300, turns: 2)
         case .question:
             blink()
         case .ratelimit:
@@ -384,147 +332,6 @@ final class BotEngine: ObservableObject {
         ])
     }
 
-    // MARK: - Gulp (mailbox swallow)
-
-    func gulp() {
-        // Open mouth wide for the swallow, then close during chewing
-        slotHTarget = 0.42
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) { [weak self] in
-            self?.slotHTarget = 0
-            self?.isChewing = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.80) { [weak self] in
-                self?.isChewing = false
-            }
-        }
-        anim("sy", keys: [
-            TweenKey(target: 0.78, duration: 80,  ease: Ease.out),
-            TweenKey(target: 1.18, duration: 130, ease: Ease.out),
-            TweenKey(target: 1,    duration: 220, ease: Ease.back),
-        ])
-        anim("sx", keys: [
-            TweenKey(target: 1.28, duration: 80,  ease: Ease.out),
-            TweenKey(target: 0.92, duration: 130, ease: Ease.out),
-            TweenKey(target: 1,    duration: 220, ease: Ease.back),
-        ])
-        blink()
-    }
-
-    // MARK: - Slap (dizzy mechanic)
-
-    func slap() {
-        interruptGreet()
-        guard state != .dizzy else { return }
-        let now = CACurrentMediaTime()
-        slapTimes = slapTimes.filter { now - $0 < 1.7 }
-        slapTimes.append(now)
-        squash()
-        physVy -= 1.2
-        physVx += Bool.random() ? 0.7 : -0.7
-        if slapTimes.count >= 3 {
-            slapTimes = []
-            onDizzy?()
-        } else {
-            // Annoyed: line eyes for 800ms, annoyed sound after 60ms delay
-            eyeOverride = .line
-            eyeOverrideUntil = now + 0.8
-        }
-    }
-
-    // MARK: - Dancing
-
-    func setDancing(_ dancing: Bool) {
-        guard isDancing != dancing else { return }
-        isDancing = dancing
-    }
-
-    // MARK: - Mini periodic behavior loop
-
-    func doMiniBehaviorLoop() {
-        switch permanentEmote {
-
-        case .happy:
-            // Little jump + squash
-            guard !locks.contains("oy") else {
-                miniNextBehavior = CACurrentMediaTime() + 0.4
-                return
-            }
-            anim("oy", keys: [
-                TweenKey(target: -0.30, duration: 120, ease: Ease.out),
-                TweenKey(target:  0.03, duration: 200, ease: Ease.inOut),
-                TweenKey(target:  0,    duration: 160, ease: Ease.back),
-            ])
-            anim("sy", keys: [
-                TweenKey(target: 0.82, duration: 80,  ease: Ease.out),
-                TweenKey(target: 1.18, duration: 130, ease: Ease.out),
-                TweenKey(target: 0.88, duration: 160, ease: Ease.inOut),
-                TweenKey(target: 1,    duration: 200, ease: Ease.back),
-            ])
-            anim("sx", keys: [
-                TweenKey(target: 1.15, duration: 80,  ease: Ease.out),
-                TweenKey(target: 0.88, duration: 130, ease: Ease.out),
-                TweenKey(target: 1.06, duration: 160, ease: Ease.inOut),
-                TweenKey(target: 1,    duration: 200, ease: Ease.back),
-            ])
-            miniNextBehavior = CACurrentMediaTime() + 2.2 + Double.random(in: 0...1.2)
-
-        case .annoyed:
-            // Rapid head shake
-            guard !locks.contains("yaw") else {
-                miniNextBehavior = CACurrentMediaTime() + 0.5
-                return
-            }
-            anim("yaw", keys: [
-                TweenKey(target: -0.65, duration: 50,  ease: Ease.out),
-                TweenKey(target:  0.65, duration: 90,  ease: Ease.inOut),
-                TweenKey(target: -0.5,  duration: 80,  ease: Ease.inOut),
-                TweenKey(target:  0.4,  duration: 75,  ease: Ease.inOut),
-                TweenKey(target: -0.2,  duration: 70,  ease: Ease.inOut),
-                TweenKey(target:  0,    duration: 140, ease: Ease.out),
-            ])
-            miniNextBehavior = CACurrentMediaTime() + 3.0 + Double.random(in: 0...2.5)
-
-        case .wink:
-            // Brief wink: eye closes, head tilts slightly
-            let now2 = CACurrentMediaTime()
-            eyeOverride = .wink
-            eyeOverrideUntil = now2 + 0.55
-            anim("tilt", keys: [
-                TweenKey(target:  0.13, duration: 100, ease: Ease.out),
-                TweenKey(target:  0.13, duration: 320, ease: Ease.lin),
-                TweenKey(target:  0,    duration: 200, ease: Ease.inOut),
-            ])
-            miniNextBehavior = CACurrentMediaTime() + 2.2 + Double.random(in: 0...2.0)
-
-        case .love:
-            // Emit hearts + gentle sway
-            emit(.heart, count: 2)
-            anim("tilt", keys: [
-                TweenKey(target: -0.1, duration: 180, ease: Ease.out),
-                TweenKey(target:  0.1, duration: 340, ease: Ease.inOut),
-                TweenKey(target:  0,   duration: 220, ease: Ease.inOut),
-            ])
-            miniNextBehavior = CACurrentMediaTime() + 2.6 + Double.random(in: 0...1.5)
-
-        default:
-            miniNextBehavior = CACurrentMediaTime() + 3.0 + Double.random(in: 0...2.0)
-        }
-    }
-
-    func doRoll(duration: CGFloat, turns: CGFloat) {
-        // A head cannot roll off a body: a whole cat jumps for joy instead.
-        if cat.hasBody {
-            cat.jumps += 1
-            return
-        }
-        roll = 0
-        rollTurns = turns
-        anim("roll", keys: [TweenKey(target: .pi * 2 * turns, duration: duration, ease: Ease.inOut)]) { [weak self] in
-            self?.roll = 0
-            self?.squash()
-        }
-    }
-
-
     func setOutfit(_ newOutfit: Outfit, animated: Bool = true) {
         guard newOutfit != outfitTarget else { return }
         outfitTarget = newOutfit
@@ -555,94 +362,6 @@ final class BotEngine: ObservableObject {
                 }
             }
         }
-    }
-
-    func greet() {
-        let now = CACurrentMediaTime()
-        greetToken += 1
-        let tok = greetToken
-        waveStart = now + 0.45   // wave begins at 0.45s
-        waveUntil = now + 1.55   // wave ends at 1.55s
-        physVx += 0.2
-
-        // 0s: happy eyes for full greeting (2s, no gap, no flicker)
-        eyeOverride = .happy
-        eyeOverrideUntil = now + 2.0
-        anim("oy", keys: [
-            TweenKey(target: -0.06, duration: 220, ease: Ease.out),
-            TweenKey(target:  0.0,  duration: 220, ease: Ease.back),
-        ])
-
-        // 0.25s: hands out + body squash + sound
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self, self.greetToken == tok else { return }
-            self.anim("hands", keys: [TweenKey(target: 1, duration: 280, ease: Ease.out)])
-            self.anim("sy", keys: [
-                TweenKey(target: 0.95, duration: 100, ease: Ease.out),
-                TweenKey(target: 1.0,  duration: 260, ease: Ease.back),
-            ])
-            self.anim("sx", keys: [
-                TweenKey(target: 1.04, duration: 100, ease: Ease.out),
-                TweenKey(target: 1.0,  duration: 260, ease: Ease.back),
-            ])
-        }
-
-        // 0.55s: first blink
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
-            guard let self, self.greetToken == tok else { return }
-            self.blink()
-        }
-
-        // 1.50s: second blink
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.50) { [weak self] in
-            guard let self, self.greetToken == tok else { return }
-            self.blink()
-        }
-
-        // 1.55s: retract hands
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.55) { [weak self] in
-            guard let self, self.greetToken == tok else { return }
-            self.waveUntil = 0
-            self.anim("hands", keys: [TweenKey(target: 0, duration: 200, ease: Ease.inOut)])
-        }
-
-        // 1.75s: brief happy eyes then back to normal
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.75) { [weak self] in
-            guard let self, self.greetToken == tok else { return }
-            self.eyeOverride = .happy
-            self.eyeOverrideUntil = CACurrentMediaTime() + 0.30
-        }
-    }
-
-    /// Immediately interrupts an in-progress greeting (hands retract in 150 ms).
-    func interruptGreet() {
-        guard hands > 0.01 || CACurrentMediaTime() < waveUntil else { return }
-        greetToken += 1   // invalidate any pending closures
-        waveUntil = 0
-        waveStart = 0
-        anim("hands", keys: [TweenKey(target: 0, duration: 150, ease: Ease.inOut)])
-    }
-
-    /// Sets a permanent eye expression that survives blinks and transient emotes.
-    func setPermanentEmote(_ emote: BotEmote?) {
-        permanentEmote = emote
-        // .wink fires periodically, don't freeze the eye (normal between winks)
-        if emote == .wink {
-            miniNextBehavior = CACurrentMediaTime() + Double.random(in: 0.8...2.5)
-            return
-        }
-        permanentEye = emote.map { emoteEyeShape($0) }
-        if let eye = permanentEye {
-            eyeOverride = eye
-            eyeOverrideUntil = .greatestFiniteMagnitude
-        } else {
-            if eyeOverrideUntil == .greatestFiniteMagnitude {
-                eyeOverride = nil
-                eyeOverrideUntil = 0
-            }
-        }
-        // Stagger first periodic behavior so bots don't all fire at once
-        miniNextBehavior = CACurrentMediaTime() + Double.random(in: 0.8...2.5)
     }
 
     func triggerEmote(_ emote: BotEmote, duration: Double = 1.8, silent: Bool = false) {
@@ -777,50 +496,21 @@ final class BotEngine: ObservableObject {
             tp = -0.06
         }
         if state == .sleeping { ty = 0; tp = -0.14 }
-        if state == .dizzy    { ty = sin(t * 9) * 0.25 }
-
-        // Mini bots: override look with random wandering (never follows mouse)
-        if isMini && cfg.look == nil && !cfg.scans && state != .sleeping && state != .dizzy {
-            if now > miniLookNextTime {
-                miniLookTarget = CGPoint(
-                    x: CGFloat.random(in: -0.88...0.88),
-                    y: CGFloat.random(in: -0.55...0.45)
-                )
-                miniLookNextTime = now + Double.random(in: 0.5...2.0)
-            }
-            ty = miniLookTarget.x * 0.62
-            tp = miniLookTarget.y * 0.5
-        }
 
         tgYaw   = ty
         tgPitch = tp
         tgTilt  = cfg.tilt
 
-        // Body sway during greeting wave
-        if now > waveStart && now < waveUntil {
-            let wt = CGFloat(now - waveStart)
-            tgTilt = -0.06 + sin(2 * .pi * 1.2 * wt) * 0.07
-        }
-
         let bounce = cfg.bounces ? -abs(sin(t * 5.2)) * 0.07 : CGFloat(0)
         // oy tween can override if not locked
-        if !locks.contains("oy") { oy += (bounce + designFloat(time: t) - oy) * CGFloat(1 - pow(0.0008, dt)) }
+        if !locks.contains("oy") { oy += (bounce - oy) * CGFloat(1 - pow(0.0008, dt)) }
 
         if cfg.breathes {
-            let amp: CGFloat = isMini ? 0.07 : 0.035
+            let amp: CGFloat = 0.035
             tgSy = 1 + sin(t * 1.8) * amp
             tgSx = 1 - sin(t * 1.8) * amp * 0.57
-        } else if isMini {
-            // Subtle idle pulse (unique phase per engine via t0)
-            tgSy = 1 + sin(t * 2.2) * 0.04
-            tgSx = 1 - sin(t * 2.2) * 0.02
         } else {
             tgSy = 1; tgSx = 1
-        }
-
-        // Mini bots: periodic dramatic behaviors
-        if isMini && now > miniNextBehavior {
-            doMiniBehaviorLoop()
         }
 
         // Smooth look
@@ -834,12 +524,9 @@ final class BotEngine: ObservableObject {
         if !locks.contains("sx")    { sx    += (tgSx     - sx)    * kGen  }
         if !locks.contains("es")    { es    += (tgEs     - es)    * kGen  }
 
-        // Animate color
-        col = mixColor(col, colT, 1 - pow(0.002, dt))
-
         // Blink
         if now > nextBlink {
-            if state != .sleeping && state != .dizzy {
+            if state != .sleeping {
                 blink()
                 if Double.random(in: 0...1) < 0.22 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.23) { [weak self] in self?.blink() }
@@ -848,10 +535,9 @@ final class BotEngine: ObservableObject {
             nextBlink = now + 2.2 + Double.random(in: 0...3.2)
         }
 
-        // Clear expired eye override (restore permanent if set)
+        // Clear expired eye override
         if eyeOverride != nil && now > eyeOverrideUntil {
-            eyeOverride = permanentEye
-            if permanentEye != nil { eyeOverrideUntil = .greatestFiniteMagnitude }
+            eyeOverride = nil
         }
 
         updateCat(now: now, dt: dt)
@@ -859,38 +545,19 @@ final class BotEngine: ObservableObject {
         // Ambient particles
         if now - lastAmbient > 1.3 {
             lastAmbient = now
-            if cfg.zz { emit(.z, count: 1) }   // ZZZ works for mini too
-            if !isMini && cfg.sweat && Double.random(in: 0...1) < 0.5 { emit(.sweat, count: 1) }
+            if cfg.zz { emit(.z, count: 1) }
+            if cfg.sweat && Double.random(in: 0...1) < 0.5 { emit(.sweat, count: 1) }
         }
 
         // Age particles
         for i in particles.indices { particles[i].age += dt }
         particles.removeAll { $0.age >= $0.life }
 
-        // Mouth slot spring, ω₀ ≈ 25 rad/s (T=0.25s), ζ=0.6 (underdamped, slight clack)
-        let slotOmega: CGFloat = 2 * .pi / 0.25
-        let slotZeta: CGFloat = 0.6
-        let slotAcc = slotOmega * slotOmega * (slotHTarget - slotH)
-                    - 2 * slotZeta * slotOmega * slotHVel
-        slotHVel += slotAcc * dtCG
-        slotH = max(0, slotH + slotHVel * dtCG)
-
-        // Dance level: fade in 0.3s, out 0.5s
-        let dancingTarget: CGFloat = isDancing ? 1 : 0
-        if dancingLevel < dancingTarget {
-            dancingLevel = min(dancingTarget, dancingLevel + CGFloat(dt) / 0.3)
-        } else if dancingLevel > dancingTarget {
-            dancingLevel = max(dancingTarget, dancingLevel - CGFloat(dt) / 0.5)
-        }
-
         // Phys spring for hat/pompom lag
         let yawVel  = (yaw  - prevYaw)  / CGFloat(dt)
         let oyVel   = (oy   - prevOy)   / CGFloat(dt)
-        let rollVel = (roll - prevRoll) / CGFloat(dt)
-        prevYaw = yaw; prevOy = oy; prevRoll = roll
-        // Centrifugal physDx impulse when rigidly rolling with an outfit
-        let centrifugal: CGFloat = rollsRigidly ? rollVel * 0.18 : 0
-        let tDx = max(-1, min(1, -yawVel * 0.35 - tilt * 2 + centrifugal))
+        prevYaw = yaw; prevOy = oy
+        let tDx = max(-1, min(1, -yawVel * 0.35 - tilt * 2))
         let tDy = max(-1, min(1,  oyVel  * 0.50))
         let stiff: CGFloat = 60, damp: CGFloat = 9
         physVx += (stiff * (tDx - physDx) - damp * physVx) * dtCG
@@ -901,422 +568,92 @@ final class BotEngine: ObservableObject {
         lastTime = now
     }
 
-    // MARK: - Dance transform
+    /// What the head and the face look like at one moment.
+    struct Face {
+        var sx: CGFloat, sy: CGFloat, ox: CGFloat, oy: CGFloat, tilt: CGFloat, yaw: CGFloat, pitch: CGFloat
+        var physDx: CGFloat, physDy: CGFloat, es: CGFloat, open: CGFloat, blush: CGFloat
+        var jaw: CGFloat, tongue: CGFloat, earsBack: CGFloat
+        var eyes: EyeShape?
+    }
 
-    /// Applies a 112-BPM dance bounce/sway around the bottom of the body.
-    /// Call this on a copy of the GraphicsContext before the three draw passes.
-    func applyDance(_ ctx: inout GraphicsContext, size: CGSize) {
-        guard dancingLevel > 0.001 else { return }
-        let W = size.width, H = size.height, R = W * 0.3
-        let px = W / 2 + ox * R
-        let py = H / 2 + particleOverhang / 2 + oy * R + R * 0.06 + R * 0.88
-        let beat = CGFloat(CACurrentMediaTime()) * 112 / 60
-        let hop = abs(sin(.pi * beat)), land = pow(1 - hop, 6), l = dancingLevel
-        ctx.translateBy(x: px + 0.08 * R * sin(.pi * beat) * l, y: py - 0.20 * R * hop * l)
-        ctx.rotate(by: .radians(0.10 * sin(.pi * beat) * l))
-        ctx.scaleBy(x: 1 + 0.045 * land * l, y: 1 - 0.06 * land * l)
-        ctx.translateBy(x: -px, y: -py)
+    var face: Face {
+        get {
+            Face(sx: sx, sy: sy, ox: ox, oy: oy, tilt: tilt, yaw: yaw, pitch: pitch, physDx: physDx, physDy: physDy, es: es, open: open, blush: blush,
+                 jaw: cat.jaw, tongue: cat.tongue, earsBack: cat.earsBack, eyes: eyeOverride)
+        }
+        set {
+            (sx, sy, ox, oy, tilt, yaw, pitch) = (newValue.sx, newValue.sy, newValue.ox, newValue.oy, newValue.tilt, newValue.yaw, newValue.pitch)
+            (physDx, physDy, es, open, blush) = (newValue.physDx, newValue.physDy, newValue.es, newValue.open, newValue.blush)
+            (cat.jaw, cat.tongue, cat.earsBack, eyeOverride) = (newValue.jaw, newValue.tongue, newValue.earsBack, newValue.eyes)
+        }
     }
 
     // MARK: - Draw
 
-    func draw(context: GraphicsContext, size: CGSize) {
-        let W = size.width
-        let H = size.height
-        let R = W * 0.3
-        let rx = R * 1.14 * design.bodyScale.width
-        let ry = R * 0.88 * design.bodyScale.height
-
-        let cx = W / 2 + ox * R
-        // particleOverhang shifts the bot body down in canvas coords so hearts can fly into
-        // the extended canvas above without clipping (BotPlacement compensates with position offset)
-        let cy = H / 2 + particleOverhang / 2 + oy * R + R * 0.06
-
+    /// Eyes, blush, nose and mouth, over the fur of the head.
+    func drawFace(context: GraphicsContext, size: CGSize) {
+        let R = size.width * 0.3
+        let (rx, ry) = headSize(radius: R)
+        let center = bodyCenter(size: size)
         var ctx = context
-        ctx.translateBy(x: cx, y: cy)
+        ctx.translateBy(x: center.x, y: center.y)
         if tilt != 0 { ctx.rotate(by: .radians(tilt)) }
         ctx.scaleBy(x: sx, y: sy)
-
-        // Body path (superellipse for Mochi, morph to rect for upload)
-        let bodyPath = mochiPath(rx: rx, ry: ry, morph: morph, R: R)
-
-        // A cat's clean outline, under its fill so only the outer half shows.
-        if design.isCat && !cat.hasBody {
-            ctx.stroke(bodyPath, with: .color(cat.shades.contour), style: StrokeStyle(lineWidth: catOutline(radius: R) * 2, lineJoin: .round))
-        }
-        // Body fill. A whole cat's head is already there, in fur.
-        if !cat.hasBody { drawBody(ctx: &ctx, path: bodyPath, R: R, rx: rx, ry: ry) }
-
-        // Blush only in reactions and for designs that rest with it, never just from the state tint
-        let blushVal = max(blush, design.restingBlush) * (1 - morph)
-        let faceContext = ctx
-        if blushVal > 0.01 {
-            drawBlush(ctx: &ctx, path: bodyPath, rx: rx, ry: ry, R: R, blush: blushVal)
-        }
-        drawDesignUnderlay(context: ctx, bodyPath: bodyPath, R: R, rx: rx, ry: ry)
-
-        // Eyes
-        drawEyes(ctx: &ctx, path: bodyPath, R: R, rx: rx, ry: ry)
-        drawDesignFace(context: faceContext, R: R, rx: rx, ry: ry)
-
-        // Mouth hole, dark pill cutout inside the box face
-        // Spec: left/right margins 0.10R, top margin 0.08R from box top (-0.94R)
-        if morph > 0.05 {
-            let hW = R * 1.80 * morph   // hole width = box width (2×1.0R) − 2×0.10R margin
-            let hH = slotH * R * morph  // hole height (spring-animated, scaled by morph)
-            let hX = -hW / 2
-            // Hole Y: box top is -R*0.94 at morph=1, lerped from -R*0.88 at morph=0
-            let boxTop = -R * (0.88 + 0.06 * morph)
-            let hY = boxTop + R * 0.08 * morph  // top margin scales with morph
-
-            var boxCtx = ctx
-            boxCtx.clip(to: bodyPath)  // everything clipped inside body
-
-            // Top rim, 1pt white 55% line at box top edge
-            var rim = Path()
-            rim.move(to: CGPoint(x: -R * 0.90 * morph, y: boxTop + 1))
-            rim.addLine(to: CGPoint(x: R * 0.90 * morph, y: boxTop + 1))
-            boxCtx.stroke(rim, with: .color(Color.white.opacity(0.55 * Double(morph))),
-                          style: StrokeStyle(lineWidth: 1, lineCap: .round))
-
-            // Hole interior, only draw if visibly open
-            if hH > 0.8 {
-                let hR = min(hW / 2, hH / 2)  // fully rounded when hH < hW (pill shape)
-                var hole = Path()
-                hole.addRoundedRect(in: CGRect(x: hX, y: hY, width: hW, height: hH),
-                                    cornerSize: CGSize(width: hR, height: hR))
-                boxCtx.fill(hole, with: .linearGradient(
-                    Gradient(colors: [Color(red: 0.027, green: 0.031, blue: 0.039),
-                                      Color(red: 0.063, green: 0.075, blue: 0.102)]),
-                    startPoint: CGPoint(x: 0, y: hY),
-                    endPoint: CGPoint(x: 0, y: hY + hH)
-                ))
-                // Bottom lip, 1pt white 28% highlight
-                if hH > 4 {
-                    let lipR = min(hR, (hW - 2) / 2)
-                    var lip = Path()
-                    lip.move(to: CGPoint(x: hX + lipR, y: hY + hH - 0.5))
-                    lip.addLine(to: CGPoint(x: hX + hW - lipR, y: hY + hH - 0.5))
-                    boxCtx.stroke(lip, with: .color(Color.white.opacity(0.28 * Double(morph))),
-                                  style: StrokeStyle(lineWidth: 1, lineCap: .round))
-                }
-            }
-        }
-
-        // Reset transform for hands, badge, particles which need world coords
-        // (We'll pass world-space cx/cy to these helpers)
+        let head = catHeadPath(rx: rx, ry: ry)
+        let snout = ctx
+        ctx.clip(to: head)
+        if blush > 0.01 { drawBlush(ctx, rx: rx, ry: ry, R: R, blush: blush) }
+        drawEyes(ctx, R: R)
+        drawSnout(context: snout, R: R, rx: rx, ry: ry)
     }
 
-    // MARK: - Draw hands behind body (called before draw() so hands appear under Mochi)
-
-    func drawHandsBehind(context: GraphicsContext, size: CGSize) {
-        guard hands > 0.01, !isMini else { return }
-        let W = size.width, H = size.height
-        let R = W * 0.3
-        // Only draw hands when Mochi is large enough to be meaningful (not compact/peek)
-        guard R > 14 else { return }
-        let rx = R * 1.14 * design.bodyScale.width
-        let ry = R * 0.88 * design.bodyScale.height
-        let cx = W / 2 + ox * R
-        let cy = H / 2 + particleOverhang / 2 + oy * R + R * 0.06
-
-        let now = CACurrentMediaTime()
-        let bodyH = 2 * ry   // full body height
-
-        // Hand ellipse half-dims: 0.30×bodyH wide, 0.26×bodyH tall (scaled by hands 0→1)
-        let hew = 0.30 * ry * hands   // half-width
-        let heh = 0.26 * ry * hands   // half-height
-
-        // Body half-dims with current squash scale
-        let hwB = rx * sx
-        let hhB = ry * sy
-
-        let isWaving = now >= waveStart && waveStart > 0 && now < waveUntil
-
-        for sd in [-1.0, 1.0] {
-            var localX: CGFloat
-            var localY: CGFloat
-            var handRot: CGFloat = 0
-
-            if sd > 0 && isWaving {
-                // Right hand: rise to wave position over first 180ms, then oscillate
-                let wt = CGFloat(now - waveStart)
-                let rise = min(1.0, wt / 0.18)
-                let riseEased: CGFloat = 1 - pow(1 - rise, 3)   // easeOut cubic
-
-                // Rest position is lower-side; wave position is upper-side (at eye height)
-                let restX: CGFloat = hwB * 1.08
-                let restY: CGFloat = hhB * 0.70
-                let oscX = cos(13 * wt) * 0.06 * bodyH
-                let oscY = -sin(13 * wt) * 0.14 * bodyH
-                let waveX: CGFloat = hwB * 1.10 + oscX
-                let waveY: CGFloat = -hhB * 0.15 + oscY
-                localX = restX + (waveX - restX) * riseEased
-                localY = restY + (waveY - restY) * riseEased
-                handRot = (-0.5 + sin(13 * wt) * 0.35) * riseEased
-
-            } else if sd < 0 && isWaving {
-                // Left hand: gentle sway at rest position
-                let wt = CGFloat(now - waveStart)
-                localX = -hwB * 1.08
-                localY = hhB * 0.70 + sin(6 * wt) * 0.04 * bodyH
-
-            } else {
-                // Rest: lower-side, clearly peeking behind body bottom
-                localX = CGFloat(sd) * hwB * 1.08
-                localY = hhB * 0.70
-            }
-
-            // Apply body tilt to get world position
-            let cosT = cos(tilt), sinT = sin(tilt)
-            let worldX = cx + cosT * localX - sinT * localY
-            let worldY = cy + sinT * localX + cosT * localY
-
-            // Draw
-            var handCtx = context
-            handCtx.translateBy(x: worldX, y: worldY)
-            if handRot != 0 { handCtx.rotate(by: .radians(handRot)) }
-
-            let handRect = CGRect(x: -hew, y: -heh, width: hew * 2, height: heh * 2)
-            var handPath = Path()
-            handPath.addEllipse(in: handRect)
-
-            // Fill with body material (same gradient as body)
-            if let bc = bodyColor {
-                let c0 = mix3(cgColorToTuple(bc), (1, 1, 1), 0.35)
-                let c1 = cgColorToTuple(bc)
-                handCtx.fill(handPath, with: .linearGradient(
-                    Gradient(colors: [colorFromTuple(c0), colorFromTuple(c1)]),
-                    startPoint: CGPoint(x: hew * 0.7, y: -heh * 0.85),
-                    endPoint: CGPoint(x: -hew * 0.8, y: heh * 0.9)
-                ))
-            } else {
-                let handColors = design.isCat ? [pawColor, pawColor]
-                    : [Color(cgColor: MochiConst.baseTop), Color(cgColor: MochiConst.baseBottom)]
-                handCtx.fill(handPath, with: .linearGradient(
-                    Gradient(colors: handColors),
-                    startPoint: CGPoint(x: hew * 0.7, y: -heh * 0.85),
-                    endPoint: CGPoint(x: -hew * 0.8, y: heh * 0.9)
-                ))
-            }
-
-            // Subtle separation border, rgba(0,0,0,0.08) 1pt
-            handCtx.stroke(handPath, with: .color(Color.black.opacity(0.08)), lineWidth: 1)
-        }
+    /// Badge and little particles, which do not tilt with the head.
+    func drawExtras(context: GraphicsContext, size: CGSize) {
+        let R = size.width * 0.3
+        let center = bodyCenter(size: size)
+        if let badge, badgeS > 0.01 { drawBadge(context: context, badge: badge, R: R, center: center) }
+        drawParticles(context: context, R: R, center: center)
     }
 
-    func drawHandsAndExtras(context: GraphicsContext, size: CGSize) {
-        let W = size.width
-        let H = size.height
-        let R = W * 0.3
-        let rx = R * 1.14 * design.bodyScale.width
-        let ry = R * 0.88 * design.bodyScale.height
-        let cx = W / 2 + ox * R
-        let cy = H / 2 + particleOverhang / 2 + oy * R + R * 0.06
-
-        // Badge, hidden while morphing to mailbox
-        if let badge = badge, badgeS > 0.01, morph < 0.25 {
-            drawBadge(context: context, size: size, badge: badge, R: R, rx: rx, ry: ry, cx: cx, cy: cy)
-        }
-
-        // Particles
-        drawParticles(context: context, size: size, R: R, cx: cx, cy: cy)
+    func headSize(radius: CGFloat) -> (rx: CGFloat, ry: CGFloat) {
+        (radius * MochiConst.headWidth * design.headScale.width, radius * MochiConst.headHeight * design.headScale.height)
     }
 
-
-
-    /// World-space center of Mochi's body (used by BotCanvasView for rigid-roll transform)
     func bodyCenter(size: CGSize) -> CGPoint {
-        let W = size.width, R = W * 0.3
-        let cx = W / 2 + ox * R
-        let cy = size.height / 2 + particleOverhang / 2 + oy * R + R * 0.06
-        return CGPoint(x: cx, y: cy)
+        let R = size.width * 0.3
+        return CGPoint(x: size.width / 2 + ox * R, y: size.height / 2 + oy * R + R * 0.06)
     }
+
+
 
 
     // MARK: - Private draw helpers
 
-    func mochiPath(rx: CGFloat, ry: CGFloat, morph: CGFloat, R: CGFloat) -> Path {
-        let n = 72
-        if morph < 0.005, let designPath = designBodyPath(rx: rx, ry: ry) { return designPath }
-        let expN: CGFloat = 2.0 / design.bodyExponent
-        // Target mailbox dims (spec: 1.0R wide, 0.94R tall, 0.42R corner radius)
-        let tw = R * 1.0
-        let th = R * 0.94
-        let tr = R * 0.42
-        var path = Path()
-        for i in 0...n {
-            let a = CGFloat(i) / CGFloat(n) * .pi * 2
-            let ca = cos(a), sa = sin(a)
-            let py0 = ry * (sa >= 0 ? pow(sa, expN) : -pow(-sa, expN))
-            let px0 = rx * (ca >= 0 ? pow(ca, expN) : -pow(-ca, expN)) * (1 + design.bottomFlare * py0 / ry)
-            let px: CGFloat
-            let py: CGFloat
-            if morph < 0.005 {
-                px = px0; py = py0
-            } else {
-                let rr = rrPoint(ca: ca, sa: sa, W: tw, H: th, cr: tr)
-                px = lerp(px0, rr.x, morph)
-                py = lerp(py0, rr.y, morph)
-            }
-            if i == 0 { path.move(to: CGPoint(x: px, y: py)) }
-            else { path.addLine(to: CGPoint(x: px, y: py)) }
-        }
-        path.closeSubpath()
-        return path
-    }
-
-    /// Ray-rounded-rect intersection: find the point on the rounded rect boundary in direction (ca, sa).
-    private func rrPoint(ca: CGFloat, sa: CGFloat, W: CGFloat, H: CGFloat, cr: CGFloat) -> CGPoint {
-        let eps: CGFloat = 1e-6
-        let kx: CGFloat = ca >= 0 ? 1 : -1
-        let ky: CGFloat = sa >= 0 ? 1 : -1
-        let cx = kx * (W - cr)
-        let cy = ky * (H - cr)
-
-        // Try corner arc
-        let dot  = ca * cx + sa * cy
-        let disc = dot * dot - (cx*cx + cy*cy - cr*cr)
-        if disc >= 0 {
-            let t = dot + sqrt(disc)
-            if t > eps {
-                let px = ca * t, py = sa * t
-                if abs(px) >= W - cr - eps && abs(py) >= H - cr - eps {
-                    return CGPoint(x: px, y: py)
-                }
-            }
-        }
-
-        // Horizontal edge |y| = H
-        if abs(sa) > eps {
-            let t = (ky * H) / sa
-            if t > eps {
-                let x = ca * t
-                if abs(x) <= W - cr + eps { return CGPoint(x: x, y: ky * H) }
-            }
-        }
-        // Vertical edge |x| = W
-        if abs(ca) > eps {
-            let t = (kx * W) / ca
-            if t > eps {
-                let y = sa * t
-                if abs(y) <= H - cr + eps { return CGPoint(x: kx * W, y: y) }
-            }
-        }
-
-        return CGPoint(x: kx * W, y: ky * H)
-    }
-
-    private func drawBody(ctx: inout GraphicsContext, path: Path, R: CGFloat, rx: CGFloat, ry: CGFloat,
-                          pumpkinColors: Bool = false) {
-        if let bc = bodyColor, !pumpkinColors {
-            // Mini bots: flat solid fill, no gradient, no reflection, no highlight
-            ctx.fill(path, with: .color(Color(cgColor: bc)))
-        } else {
-            // Main bot: linear gradient body
-            let top: Color = pumpkinColors ? Color(hex: "#FFA94D") : bodyTop
-            let bot: Color = pumpkinColors ? Color(hex: "#E8590C") : bodyBottom
-            ctx.fill(path, with: .linearGradient(
-                Gradient(colors: [top, bot]),
-                startPoint: CGPoint(x: rx*0.7, y: -ry*0.85),
-                endPoint: CGPoint(x: -rx*0.8, y: ry*0.9)
-            ))
-            // State tint, fades out as morph increases (mailbox has no tint)
-            // A whole cat keeps the color of its fur: a blue head on an orange body looks wrong.
-            let effectiveTint = cat.hasBody ? 0 : tint * (1 - morph)
-            if effectiveTint > 0.01 {
-                let tc = colorFromTuple(col)
-                ctx.fill(path, with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: tc.opacity(Double(0.72 * effectiveTint)), location: 0),
-                        .init(color: tc.opacity(0), location: 1)
-                    ]),
-                    startPoint: CGPoint(x: 0, y: ry),
-                    endPoint: CGPoint(x: 0, y: -ry)
-                ))
-            }
-            // Shadow rim
-            ctx.fill(path, with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .clear, location: 0.6),
-                    .init(color: Color.black.opacity(0.2), location: 1)
-                ]),
-                center: .zero, startRadius: R*0.15, endRadius: R*1.25
-            ))
-            // Highlight
-            ctx.fill(path, with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: Color.white.opacity(0.55), location: 0),
-                    .init(color: .clear, location: 1)
-                ]),
-                center: CGPoint(x: rx*0.34, y: -ry*0.46),
-                startRadius: 0,
-                endRadius: R*0.42
-            ))
+    private func drawBlush(_ ctx: GraphicsContext, rx: CGFloat, ry: CGFloat, R: CGFloat, blush: CGFloat) {
+        for side: CGFloat in [-1, 1] {
+            let cheek = CGRect(x: side * rx * 0.68 + sin(yaw) * rx * 0.8 - R * 0.17, y: ry * 0.5 - R * 0.1, width: R * 0.34, height: R * 0.2)
+            ctx.fill(Path(ellipseIn: cheek), with: .color(Color(red: 1, green: 0.471, blue: 0.588, opacity: Double(0.5 * blush))))
         }
     }
 
-    private func drawBlush(ctx: inout GraphicsContext, path: Path, rx: CGFloat, ry: CGFloat, R: CGFloat, blush: CGFloat) {
-        ctx.clip(to: path)
-        let yOffset = sin(yaw) * rx * 0.8
-        for sd in [-1.0, 1.0] {
-            let bx = CGFloat(sd) * rx * 0.68 + yOffset
-            let by = ry * 0.5
-            var ellipse = Path()
-            ellipse.addEllipse(in: CGRect(x: bx - R*0.17, y: by - R*0.1, width: R*0.34, height: R*0.2))
-            ctx.fill(ellipse, with: .color(Color(red: 1, green: 0.471, blue: 0.588, opacity: Double(0.5 * blush))))
-        }
-    }
-
-    private func drawEyes(ctx: inout GraphicsContext, path: Path, R: CGFloat, rx: CGFloat, ry: CGFloat) {
-        var shape = eyeOverride ?? cfg.eye
-        // Dance: happy eyes in calm states
-        if isDancing && dancingLevel > 0.15 && !isMini && (state == .idle || state == .finished) {
-            shape = .happy
-        }
-        // In box mode: cup eyes when file over box (slotHTarget set), happy arcs while chewing
-        if morph > 0.5 {
-            if isChewing { shape = .happy }
-            else if slotHTarget > 0.05 || slotH > 0.10 { shape = .cup }
-        }
-        ctx.clip(to: path)
-
-        // Build eye frames: use mEyeFrames for position/foreshortening, but keep roll in eyePitch
-        // When an outfit is rigidly rotating, the whole body turns, eyes do NOT add roll
-        let rigidRoll = rollsRigidly
-        let mH = MochiH(R: R, yaw: yaw, pitch: pitch)
-        for f in mEyeFrames(mH) {
-            // Re-derive pitch with roll for the roll-through effect (illusion, outfit=none only)
-            var eyePitch = MochiConst.eyeP + pitch + (rigidRoll ? 0 : roll)
-            eyePitch = ((eyePitch + .pi).truncatingRemainder(dividingBy: .pi*2) + .pi*2).truncatingRemainder(dividingBy: .pi*2) - .pi
-            let cp = cos(eyePitch)
-            let eyeYaw = f.sd * MochiConst.eyeSp + yaw
-            guard cos(eyeYaw) * cp > 0.04 else { continue }
-
-            let ey = f.y + (morph > 0 ? ry * 0.14 * morph : 0)
-            let fx = lerp(f.fx, 1, morph * 0.7)
-            let fy = lerp(f.fy, 1, morph * 0.7)
-
-            let eyeMult: CGFloat = isMini ? 1.9 : 1.0
-            let ew = R * MochiConst.eyeW * es * eyeMult * eyeSizeScale(radius: R)
-            let eh = R * MochiConst.eyeH * es * eyeMult * eyeSizeScale(radius: R)
-
+    private func drawEyes(_ ctx: GraphicsContext, R: CGFloat) {
+        for f in mEyeFrames(MochiH(R: R, yaw: yaw, pitch: pitch)) where f.visible {
             var eyeCtx = ctx
-            eyeCtx.translateBy(x: f.x, y: ey)
-            eyeCtx.scaleBy(x: fx, y: fy)
-            drawEyeShape(ctx: &eyeCtx, shape: shape, w: ew, h: eh, open: open, sd: f.sd, R: R)
+            eyeCtx.translateBy(x: f.x, y: f.y)
+            eyeCtx.scaleBy(x: f.fx, y: f.fy)
+            let size = es * eyeSizeScale(radius: R)
+            drawEyeShape(ctx: &eyeCtx, shape: eyeOverride ?? cfg.eye, w: R * MochiConst.eyeW * size, h: R * MochiConst.eyeH * size, open: open, sd: f.sd, R: R)
         }
     }
 
     private func drawEyeShape(ctx: inout GraphicsContext, shape: EyeShape, w: CGFloat, h: CGFloat, open: CGFloat, sd: CGFloat, R: CGFloat) {
-        let ink = isMini ? Color(cgColor: MochiConst.miniInk) : design.eyeInk
+        let ink = DesignPalette.ink
         let now = CGFloat(CACurrentMediaTime())
         // Eyes drawn as lines are wider than open ones: at full eye scale the two would touch in the middle.
         let lineShapes: Set<EyeShape> = [.line, .flat, .happy, .closed]
         // A cat's blink ends in a soft curved lid, not in a flat bar.
-        let shape = cat.hasBody && open < 0.4 && (shape == .pill || shape == .wide) ? .closed : shape
-        let w = lineShapes.contains(shape) && !isMini ? min(w, R * 0.3) : w
+        let shape = open < 0.22 && (shape == .pill || shape == .wide) ? .closed : shape
+        let w = lineShapes.contains(shape) ? min(w, R * 0.3) : w
 
         switch shape {
         case .wide:
@@ -1328,13 +665,12 @@ final class BotEngine: ObservableObject {
             p.addRoundedRect(in: CGRect(x: -w/2, y: -hh/2, width: w, height: hh),
                              cornerSize: CGSize(width: min(w/2, hh/2), height: min(w/2, hh/2)))
             ctx.fill(p, with: .color(ink))
-            drawDesignEye(&ctx, width: w, height: hh, ink: ink, radius: R)
-
-        case .dot:
-            var p = Path()
-            p.addEllipse(in: CGRect(x: -w*0.45, y: -w*0.45, width: w*0.9, height: w*0.9))
-            ctx.fill(p, with: .color(ink))
-            drawEyeSparkle(&ctx, width: w * 0.9, height: w * 0.9, radius: R)
+            // The lids close over the eye. The eye itself keeps its shape.
+            if R > 6 {
+                var lidded = ctx
+                lidded.clip(to: p)
+                drawCatEye(lidded, iris: design.iris, width: w, height: max(hh, h), ink: ink)
+            }
 
         case .line:
             ctx.rotate(by: .radians(-sd * 0.2))
@@ -1359,21 +695,7 @@ final class BotEngine: ObservableObject {
             var p = Path()
             p.addArc(center: CGPoint(x: 0, y: -h*0.08), radius: w*0.78,
                      startAngle: .degrees(15), endAngle: .degrees(165), clockwise: false)
-            ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w*0.36, lineCap: .round))
-
-        case .spiral:
-            var p = Path()
-            var a: CGFloat = 0
-            while a < 4.4 * .pi {
-                let r  = w * 0.06 + a * w * 0.058
-                let aa = a + now * 9 * sd
-                let px = cos(aa) * r
-                let py = sin(aa) * r
-                if a == 0 { p.move(to: CGPoint(x: px, y: py)) }
-                else { p.addLine(to: CGPoint(x: px, y: py)) }
-                a += 0.2
-            }
-            ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w*0.22, lineCap: .round))
+            ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w * 0.27, lineCap: .round))
 
         case .heart:
             let heartPath = heartShape(size: w * 1.2)
@@ -1405,60 +727,30 @@ final class BotEngine: ObservableObject {
                 drawEyeShape(ctx: &ctx, shape: .happy, w: w, h: h, open: open, sd: sd, R: R)
             }
 
-        case .cup:
-            // Flat top, rounded bottom corners (like a cup / U-shape)
-            let hh = max(h * open, w * 0.3)
-            let cr = min(w / 2, hh / 2)  // bottom corner radius
-            var p = Path()
-            p.move(to: CGPoint(x: -w/2, y: -hh/2))
-            p.addLine(to: CGPoint(x: w/2, y: -hh/2))
-            p.addLine(to: CGPoint(x: w/2, y: hh/2 - cr))
-            p.addQuadCurve(to: CGPoint(x: w/2 - cr, y: hh/2),
-                           control: CGPoint(x: w/2, y: hh/2))
-            p.addLine(to: CGPoint(x: -w/2 + cr, y: hh/2))
-            p.addQuadCurve(to: CGPoint(x: -w/2, y: hh/2 - cr),
-                           control: CGPoint(x: -w/2, y: hh/2))
-            p.closeSubpath()
-            ctx.fill(p, with: .color(ink))
         }
     }
 
-    private func drawBadge(context: GraphicsContext, size: CGSize, badge: BadgeType, R: CGFloat, rx: CGFloat, ry: CGFloat, cx: CGFloat, cy: CGFloat) {
-        let bs = badgeS * (isMini ? 1.25 : 1)
-        let bx = cx - R * 0.72 * sx
-        let by = cy - R * 0.72 * sy
+    private func drawBadge(context: GraphicsContext, badge: BadgeType, R: CGFloat, center: CGPoint) {
         var ctx = context
-        ctx.translateBy(x: bx, y: by)
-        ctx.scaleBy(x: bs, y: bs)
+        ctx.translateBy(x: center.x - R * 0.72 * sx, y: center.y - R * 0.72 * sy)
+        ctx.scaleBy(x: badgeS, y: badgeS)
         let now = CGFloat(CACurrentMediaTime())
 
         switch badge {
         case .dots(let col):
-            if isMini {
-                // Mini: animated pulsing dot
-                let phase = (now * 2.4).truncatingRemainder(dividingBy: 1)
-                let dotR = R * 0.22 * (1 + 0.25 * sin(phase * .pi * 2))
-                var outer = Path()
-                outer.addEllipse(in: CGRect(x: -R*0.2, y: -R*0.2, width: R*0.4, height: R*0.4))
-                ctx.fill(outer, with: .color(.black))
+            // Pill badge with animated dots (prototype style)
+            let pw: CGFloat = R * 0.72
+            let ph: CGFloat = R * 0.36
+            var pill = Path()
+            pill.addRoundedRect(in: CGRect(x: -pw/2, y: -ph/2, width: pw, height: ph),
+                                cornerSize: CGSize(width: ph/2, height: ph/2))
+            ctx.fill(pill, with: .color(Color(cgColor: col)))
+            for i in 0..<3 {
+                let phase = ((now * 2.4 - CGFloat(i) * 0.22).truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1)
+                let dotR = R * 0.055 * (1 + 0.4 * max(0, sin(phase * .pi * 2)))
                 var dot = Path()
-                dot.addEllipse(in: CGRect(x: -dotR, y: -dotR, width: dotR*2, height: dotR*2))
-                ctx.fill(dot, with: .color(Color(cgColor: col)))
-            } else {
-                // Pill badge with animated dots (prototype style)
-                let pw: CGFloat = R * 0.72
-                let ph: CGFloat = R * 0.36
-                var pill = Path()
-                pill.addRoundedRect(in: CGRect(x: -pw/2, y: -ph/2, width: pw, height: ph),
-                                    cornerSize: CGSize(width: ph/2, height: ph/2))
-                ctx.fill(pill, with: .color(Color(cgColor: col)))
-                for i in 0..<3 {
-                    let phase = ((now * 2.4 - CGFloat(i) * 0.22).truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1)
-                    let dotR = R * 0.055 * (1 + 0.4 * max(0, sin(phase * .pi * 2)))
-                    var dot = Path()
-                    dot.addEllipse(in: CGRect(x: (CGFloat(i)-1)*R*0.18 - dotR, y: -dotR, width: dotR*2, height: dotR*2))
-                    ctx.fill(dot, with: .color(.white))
-                }
+                dot.addEllipse(in: CGRect(x: (CGFloat(i)-1)*R*0.18 - dotR, y: -dotR, width: dotR*2, height: dotR*2))
+                ctx.fill(dot, with: .color(.white))
             }
 
         case .bang(let col), .question(let col):
@@ -1468,12 +760,10 @@ final class BotEngine: ObservableObject {
             var inner = Path()
             inner.addEllipse(in: CGRect(x: -R*0.23, y: -R*0.23, width: R*0.46, height: R*0.46))
             ctx.fill(inner, with: .color(Color(cgColor: col)))
-            if !isMini {
-                let text: Character = badge == .bang(col) ? "!" : "?"
-                var glyphContext = ctx
-                glyphContext.scaleBy(x: R * 0.32, y: R * 0.32)
-                glyphContext.fill(BadgeGlyph.path(for: text), with: .color(.white))
-            }
+            let text: Character = badge == .bang(col) ? "!" : "?"
+            var glyphContext = ctx
+            glyphContext.scaleBy(x: R * 0.32, y: R * 0.32)
+            glyphContext.fill(BadgeGlyph.path(for: text), with: .color(.white))
 
         case .dot(let col):
             var outer = Path()
@@ -1485,13 +775,13 @@ final class BotEngine: ObservableObject {
         }
     }
 
-    private func drawParticles(context: GraphicsContext, size: CGSize, R: CGFloat, cx: CGFloat, cy: CGFloat) {
+    private func drawParticles(context: GraphicsContext, R: CGFloat, center: CGPoint) {
         for p in particles {
             guard p.age > 0 else { continue }
             let k = CGFloat(p.age / p.life)
             let a = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8
-            let px = cx + (p.x + p.vx * CGFloat(p.age)) * R * 1.3
-            let py = cy + (p.y + p.vy * CGFloat(p.age)) * R * 1.3
+            let px = center.x + (p.x + p.vx * CGFloat(p.age)) * R * 1.3
+            let py = center.y + (p.y + p.vy * CGFloat(p.age)) * R * 1.3
             let sz = R * p.size * (1 + k * 0.4)
 
             var pctx = context
@@ -1506,8 +796,7 @@ final class BotEngine: ObservableObject {
                 pctx.rotate(by: .radians(p.rot + CGFloat(p.age) * 2))
                 pctx.fill(starShape(outer: sz, inner: sz*0.45), with: .color(Color(hex: "#F7B32B")))
             case .spark:
-                pctx.rotate(by: .radians(p.rot))
-                pctx.fill(starShape(outer: sz*0.8, inner: sz*0.18), with: .color(.white))
+                CatMagic.drawLight(pctx, at: .zero, size: sz * 0.6, color: cat.magicColor, opacity: 1)
             case .sweat:
                 var drop = Path()
                 drop.move(to: CGPoint(x: 0, y: -sz))
@@ -1515,7 +804,7 @@ final class BotEngine: ObservableObject {
                 drop.addQuadCurve(to: CGPoint(x: 0, y: -sz), control: CGPoint(x: -sz*0.8, y: sz*0.2))
                 pctx.fill(drop, with: .color(Color(hex: "#7CC7FF")))
             case .z:
-                pctx.draw(Text("z").font(.system(size: sz*1.9, weight: .bold)).foregroundColor(cat.hasBody ? Color(hex: "#7F93C9") : Color(red: 0.82, green: 0.86, blue: 0.92)),
+                pctx.draw(Text("z").font(.system(size: sz*1.9, weight: .bold)).foregroundColor(Color(hex: "#7F93C9")),
                           at: .zero)
             }
         }
@@ -1531,36 +820,22 @@ final class BotEngine: ObservableObject {
         locks.insert(key)
     }
 
-    private func setTarget(key: String, value: CGFloat) {
-        guard !locks.contains(key) else { return }
-        switch key {
-        case "tint":  tint  += (value - tint)  // immediate target, smoothed in update
-        case "tilt":  tgTilt = value
-        default: break
-        }
-    }
-
     private func setProperty(_ key: String, value: CGFloat) {
         switch key {
         case "yaw":           yaw           = value
         case "pitch":         pitch         = value
-        case "roll":          roll          = value
         case "tilt":          tilt          = value
         case "open":          open          = value
         case "sx":            sx            = value
         case "sy":            sy            = value
         case "oy":            oy            = value
         case "ox":            ox            = value
-        case "tint":          tint          = value
-        case "morph":         morph         = value
-        case "hands":         hands         = value
         case "blush":         blush         = value
         case "es":            es            = value
         case "badgeS":        badgeS        = value
         case "outfitPresence": outfitPresence = value
         case "jaw":           cat.jaw       = value
         case "tongue":        cat.tongue    = value
-        case "paw":           cat.paw       = value
         default: break
         }
     }
@@ -1569,23 +844,18 @@ final class BotEngine: ObservableObject {
         switch key {
         case "yaw":           return yaw
         case "pitch":         return pitch
-        case "roll":          return roll
         case "tilt":          return tilt
         case "open":          return open
         case "sx":            return sx
         case "sy":            return sy
         case "oy":            return oy
         case "ox":            return ox
-        case "tint":          return tint
-        case "morph":         return morph
-        case "hands":         return hands
         case "blush":         return blush
         case "es":            return es
         case "badgeS":        return badgeS
         case "outfitPresence": return outfitPresence
         case "jaw":           return cat.jaw
         case "tongue":        return cat.tongue
-        case "paw":           return cat.paw
         default:              return 0
         }
     }
@@ -1594,24 +864,6 @@ final class BotEngine: ObservableObject {
 // MARK: - Math helpers
 
 func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b-a) * t }
-private func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { max(lo, min(hi, v)) }
-
-private func cgColorToTuple(_ c: CGColor) -> (CGFloat, CGFloat, CGFloat) {
-    guard let comps = c.components, comps.count >= 3 else { return (1,1,1) }
-    return (comps[0], comps[1], comps[2])
-}
-
-private func mix3(_ a: (CGFloat,CGFloat,CGFloat), _ b: (CGFloat,CGFloat,CGFloat), _ t: CGFloat) -> (CGFloat,CGFloat,CGFloat) {
-    (lerp(a.0,b.0,t), lerp(a.1,b.1,t), lerp(a.2,b.2,t))
-}
-
-private func mixColor(_ a: (CGFloat,CGFloat,CGFloat), _ b: (CGFloat,CGFloat,CGFloat), _ t: CGFloat) -> (CGFloat,CGFloat,CGFloat) {
-    mix3(a, b, t)
-}
-
-private func colorFromTuple(_ t: (CGFloat,CGFloat,CGFloat)) -> Color {
-    Color(red: Double(t.0), green: Double(t.1), blue: Double(t.2))
-}
 
 private func badgeString(_ b: BadgeType?) -> String {
     guard let b else { return "none" }
@@ -1630,7 +882,7 @@ private func badgeString(_ b: BadgeType?) -> String {
 private func emoteEyeShape(_ e: BotEmote) -> EyeShape {
     switch e {
     case .love:      return .heart
-    case .surprised: return .dot
+    case .surprised: return .wide
     case .proud:     return .star
     case .wink:      return .wink
     case .yawn:      return .tired

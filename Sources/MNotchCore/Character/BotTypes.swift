@@ -4,7 +4,7 @@
 enum BotState: String, CaseIterable {
     case idle, working, thinking, searching
     case approval, question, error, finished
-    case ratelimit, sleeping, dizzy
+    case ratelimit, sleeping
 }
 
 enum BotEmote: String, CaseIterable {

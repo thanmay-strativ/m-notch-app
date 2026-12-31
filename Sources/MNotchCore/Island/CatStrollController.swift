@@ -3,14 +3,14 @@ import Observation
 import QuartzCore
 import SwiftUI
 
-/// Redraws the strip once per frame. The position is separate so SwiftUI moves the small canvas instead of redrawing a wide one.
+/// Redraws the cat once per frame. Where it stands is separate, so SwiftUI moves a small canvas instead of redrawing a wide one.
 @MainActor
 @Observable
 final class CatStrollScene {
     private(set) var frame = 0
-    @ObservationIgnored var position: CGFloat = 0
+    /// Between the paws, from the window's top left corner.
+    @ObservationIgnored var feet = CGPoint(x: 0, y: 24)
     @ObservationIgnored var radius: CGFloat = 10
-    @ObservationIgnored var floor: CGFloat = 24
 
     func redraw() { frame += 1 }
 }
@@ -21,19 +21,41 @@ struct CatStrollView: View {
 
     var body: some View {
         let frame = scene.frame
-        let size = CatCanvas.size(radius: scene.radius)
+        let (feet, radius) = (scene.feet, scene.radius)
+        let size = CatCanvas.size(radius: radius)
         // Whole points move the canvas and the rest moves the drawing: a slow walk in half-pixel jumps would shiver.
-        let whole = scene.position.rounded(.down)
-        Canvas { context, size in
+        let corner = CGPoint(x: (feet.x - size.width / 2).rounded(.down), y: (feet.y - size.height * CatCanvas.floor).rounded(.down))
+        Canvas { context, _ in
             _ = frame // Captured on purpose: SwiftUI redraws a canvas only when something in its closure changed.
-            CatCanvas.draw(puppet, in: context, size: size, shift: scene.position - whole, hasReflection: true)
+            var floor = context
+            floor.translateBy(x: feet.x - corner.x, y: feet.y - corner.y)
+            puppet.draw(floor, radius: radius, hasReflection: true)
         }
-        .frame(width: size.width, height: size.height)
-        .offset(x: whole - (size.width / 2).rounded(), y: scene.floor - size.height * CatCanvas.floor)
+        .frame(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up) + 1)
+        .offset(x: corner.x, y: corner.y)
         // The canvas is taller than the strip. Without the zero minimums this frame would grow with it and be centered.
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+extension IslandPanel {
+    /// A see-through window for a cat outside the island. It never takes a click.
+    static func forCat(_ scene: CatStrollScene, puppet: CatPuppet, levelOverMenuBar: Int, behavior: NSWindow.CollectionBehavior) -> IslandPanel {
+        let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 48),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.ignoresMouseEvents = true
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + levelOverMenuBar)
+        panel.collectionBehavior = behavior
+        let hosting = NSHostingView(rootView: CatStrollView(scene: scene, puppet: puppet))
+        hosting.sizingOptions = []
+        panel.contentView = hosting
+        return panel
     }
 }
 
@@ -68,25 +90,14 @@ final class CatStrollController: NSObject {
     init(model: IslandModel, preferences: Preferences) {
         self.model = model
         self.preferences = preferences
-        panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 48),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        super.init()
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
         // Over the island, so the cat is seen walking out of it. Without `fullScreenAuxiliary` it stays out of full-screen apps.
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 4)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        let hosting = NSHostingView(rootView: CatStrollView(scene: scene, puppet: model.cat))
-        hosting.sizingOptions = []
-        panel.contentView = hosting
+        panel = .forCat(scene, puppet: model.cat, levelOverMenuBar: 4, behavior: [.canJoinAllSpaces, .stationary, .ignoresCycle])
+        super.init()
     }
 
     /// Called on every island poll: starts a walk when it is time, ends one when the island is needed.
     func check(isIslandFree: Bool, screen: NSScreen?) {
-        let canWalk = isIslandFree && preferences.showCharacter && preferences.character.isCat
+        let canWalk = isIslandFree && preferences.showCharacter
         if walk != nil {
             // The island follows the mouse to another screen: the cat cannot walk there.
             if screen != self.screen { comeHome(isInstant: true) } else if !canWalk || (isPlanned && !preferences.catStrolls) { comeHome() }
@@ -97,7 +108,7 @@ final class CatStrollController: NSObject {
     }
 
     func start(on screen: NSScreen?) {
-        guard walk == nil, let screen, preferences.character.isCat else { return }
+        guard walk == nil, let screen else { return }
         self.screen = screen
         let frame = screen.frame
         let placement = IslandLayout.catPlacement(mode: .compact, islandSize: .zero, notchHeight: model.notchHeight)
@@ -118,7 +129,7 @@ final class CatStrollController: NSObject {
         puppet.engine.setState(.idle)
         if isHomeOffScreen { puppet.fallIn() }
         scene.radius = placement.radius
-        scene.floor = placement.feet.y
+        scene.feet.y = placement.feet.y
         let height = (placement.feet.y + placement.radius * 0.7).rounded(.up)
         panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height), display: true)
         lastTick = CACurrentMediaTime()
@@ -137,7 +148,7 @@ final class CatStrollController: NSObject {
     /// (another character, the character is hidden, the screen is gone) it is simply home.
     func comeHome(isInstant: Bool = false) {
         guard walk != nil else { return }
-        if isInstant || !preferences.showCharacter || !preferences.character.isCat {
+        if isInstant || !preferences.showCharacter {
             finish()
             panel.orderOut(nil)
         } else {
@@ -205,6 +216,7 @@ final class CatStrollController: NSObject {
         }
         self.walk = walk
         puppet.engine.wear(preferences.character, color: preferences.characterColor)
+        puppet.magicStyle = preferences.catMagic
         guard !walk.isDone else {
             let endsInTheOpen = isHomeOffScreen
             finish()
@@ -216,7 +228,7 @@ final class CatStrollController: NSObject {
         puppet.facingTarget = walk.facing
         puppet.position = walk.position
         puppet.update(radius: scene.radius, look: lookAtPointer(from: walk.position))
-        scene.position = walk.position
+        scene.feet.x = walk.position
         scene.redraw()
         // Napping and sitting need fewer frames.
         if puppet.restingFrameRate != restingFrameRate {
@@ -230,7 +242,7 @@ final class CatStrollController: NSObject {
         guard panel.isVisible else { return false }
         let mouse = NSEvent.mouseLocation
         let radius = scene.radius
-        return abs(mouse.x - panel.frame.minX - scene.position) < radius * 1.5 && mouse.y > panel.frame.maxY - scene.floor
+        return abs(mouse.x - panel.frame.minX - scene.feet.x) < radius * 1.5 && mouse.y > panel.frame.maxY - scene.feet.y
     }
 
     private func lookAtPointer(from position: CGFloat) -> CGPoint {

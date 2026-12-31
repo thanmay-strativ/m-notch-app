@@ -21,19 +21,17 @@ struct MochiH {
     let yaw, pitch: CGFloat
     let view: CGFloat      // = VIEW_TILT (-0.30)
     let physDx, physDy: CGFloat
-    let roll: CGFloat
 
     init(R: CGFloat, yaw: CGFloat = 0, pitch: CGFloat = 0,
-         physDx: CGFloat = 0, physDy: CGFloat = 0, roll: CGFloat = 0) {
+         physDx: CGFloat = 0, physDy: CGFloat = 0) {
         self.R = R
-        self.rx = R * 1.14
-        self.ry = R * 0.88
+        self.rx = R * MochiConst.headWidth
+        self.ry = R * MochiConst.headHeight
         self.yaw = yaw
         self.pitch = pitch
         self.view = kVIEW_TILT
         self.physDx = physDx
         self.physDy = physDy
-        self.roll = roll
     }
 }
 

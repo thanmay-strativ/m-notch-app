@@ -1,100 +1,142 @@
 import SwiftUI
 
-/// Top of the Appearance page: the chosen character, small and live, with its name and outfit.
-struct CharacterHero: View {
-    let design: CharacterDesign
-    let color: Preferences.CharacterColor
-    let outfit: Outfit
+/// Top of the Appearance page: the chosen cat, big and live, on a soft stage with everything it wears.
+struct CatStage: View {
+    let preferences: Preferences
+    let walk: () -> Void
 
     private var outfitLine: String {
-        let worn = Outfit.resolved(selection: outfit, date: Date(), calendar: .current)
-        if worn == .none { return outfit == .auto ? "no outfit this season" : "no outfit" }
-        return outfit == .auto ? "wearing \(worn.displayName.lowercased()) (seasonal)" : "wearing \(worn.displayName.lowercased())"
+        let worn = Outfit.resolved(selection: preferences.outfit, date: Date(), calendar: .current)
+        guard worn != .none else { return "No outfit" }
+        return worn.displayName + (preferences.outfit == .auto ? " (seasonal)" : "")
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            CharacterPreview(design: design, color: color, outfit: outfit, width: 50, headroom: 0.4, interactive: true)
-                .frame(width: 76, height: 76)
-                .background(CharacterTileBackground(glow: Color(hex: color.gradientHex.top), cornerRadius: 16))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: design.title).font(.system(size: 17, weight: .semibold, design: .rounded))
-                Text(verbatim: design.tagline.prefix(1).uppercased() + design.tagline.dropFirst() + ", " + outfitLine)
-                    .foregroundStyle(.secondary)
-                Text(verbatim: "Hover it and it looks at you. Click it for a trick.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+        CharacterPreview(cat: CatLook(design: preferences.character, color: preferences.characterColor, outfit: preferences.outfit, magic: preferences.catMagic),
+                         size: CGSize(width: 330, height: 208), interactive: true)
+            .help("Click the cat for some magic. Three quick clicks for a lot of it.")
+            .frame(maxWidth: .infinity)
+            .background(CatBackdrop(cornerRadius: 10))
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: preferences.character.title).font(.system(size: 20, weight: .bold, design: .rounded))
+                    Text(verbatim: preferences.character.tagline).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .modifier(Frosted(cornerRadius: 12))
+                .padding(12)
             }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(outfitLine, systemImage: "tshirt")
+                    Label(preferences.catMagic == .off ? "No magic" : preferences.catMagic == .auto ? "Surprise magic" : preferences.catMagic.title, systemImage: preferences.catMagic.symbol)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .modifier(Frosted(cornerRadius: 12))
+                .padding(12)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Button(action: walk) {
+                    Label("Take a walk", systemImage: "pawprint.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .modifier(Frosted(cornerRadius: 17))
+                }
+                .buttonStyle(PressStyle())
+                .disabled(!preferences.showCharacter)
+                .help("Watch it stroll along the menu bar now")
+                .padding(12)
+            }
     }
 }
 
-/// Small tiles that wrap to the width of the settings page.
+/// A frosted pane: blurred, a little lighter, with a bright edge.
+struct Frosted: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
+    }
+}
+
+/// A soft gradient mesh behind live cats: a pastel morning, or dusk in the dark settings window.
+struct CatBackdrop: View {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let points: [SIMD2<Float>] = [[0, 0], [0.5, 0], [1, 0], [0, 0.55], [0.6, 0.45], [1, 0.6], [0, 1], [0.45, 1], [1, 1]]
+    private static let morning = ["#DDE9FF", "#EFE4FF", "#FFE3EC", "#E6F4FF", "#FFF6EC", "#FFE9DC", "#DFF5EC", "#F3EFFF", "#FFE6F1"].map { Color(hex: $0) }
+    private static let dusk = ["#1D2340", "#2A2148", "#3A2142", "#182A42", "#2B2A4A", "#3D2A3C", "#14302F", "#231F3E", "#351E38"].map { Color(hex: $0) }
+
+    var body: some View {
+        MeshGradient(width: 3, height: 3, points: Self.points, colors: colorScheme == .dark ? Self.dusk : Self.morning)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+/// Tiles that wrap to the width of the settings page.
 struct ChoiceGrid<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 80), spacing: 10)], alignment: .leading, spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88, maximum: 120), spacing: 10)], alignment: .leading, spacing: 12) {
             content()
         }
         .padding(.vertical, 4)
     }
 }
 
-/// One choice in an Appearance grid: a small live preview of the character as it would look, and a name.
+/// One choice on the Appearance page: the cat as it would look, and a name. Every tile is a photo; the one
+/// under the pointer comes alive, so a page full of cats costs next to nothing.
 struct ChoiceTile: View {
     let title: String
-    let help: String
-    let design: CharacterDesign
-    let color: Preferences.CharacterColor
-    let outfit: Outfit
+    let detail: String?
+    var help: String?
+    var badge: String?
+    let cat: CatLook
     let isOn: Bool
     let action: () -> Void
     @State private var isHovered = false
+    @State private var isLive = false
+    private static let size = CGSize(width: 88, height: 72)
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                CharacterPreview(design: design, color: color, outfit: outfit, width: 38, headroom: 0.4, framesPerSecond: 24)
-                    .frame(width: 60, height: 58)
-                    .background(CharacterTileBackground(glow: nil, cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isOn ? Color.accentColor : Color.primary.opacity(isHovered ? 0.3 : 0.08), lineWidth: isOn ? 2 : 1))
-                    .scaleEffect(isHovered && !isOn ? 1.04 : 1)
-                Text(verbatim: title)
-                    .font(.system(size: 10.5, weight: isOn ? .semibold : .regular))
-                    .foregroundStyle(isOn ? .primary : .secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(width: 72, height: 28, alignment: .top)
+                Group {
+                    if isLive { CharacterPreview(cat: cat, size: Self.size, framesPerSecond: 30) } else { CatPortrait(cat: cat, size: Self.size) }
+                }
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge { Image(systemName: badge).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(7) }
+                    }
+                    .background(CatBackdrop(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(isOn ? Color.accentColor : Color.primary.opacity(isHovered ? 0.25 : 0.07), lineWidth: isOn ? 2 : 1))
+                VStack(spacing: 0) {
+                    Text(verbatim: title)
+                        .font(.system(size: 11.5, weight: isOn ? .semibold : .medium))
+                        .foregroundStyle(isOn ? .primary : .secondary)
+                    if let detail { Text(verbatim: detail).font(.system(size: 10)).foregroundStyle(.secondary) }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { hovering in withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering } }
-        .help(help)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOn)
-    }
-}
-
-/// Dark rounded backdrop for live characters, the same in light and dark mode so they look like they do in the notch.
-struct CharacterTileBackground: View {
-    let glow: Color?
-    let cornerRadius: CGFloat
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: "#2A2C33"), Color(hex: "#121317")], startPoint: .top, endPoint: .bottom))
-            if let glow {
-                Circle()
-                    .fill(RadialGradient(colors: [glow.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 34))
-                    .offset(y: 8)
-            }
+        // Only a pointer that rests on a tile wakes its cat, not one that passes by while the page scrolls.
+        .task(id: isHovered) {
+            if isHovered { try? await Task.sleep(for: .milliseconds(180)) }
+            if !Task.isCancelled { isLive = isHovered }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .help(help ?? title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -114,7 +156,7 @@ struct SettingsSwatch: View {
                 .padding(3)
                 .overlay(Circle().strokeBorder(isOn ? Color.accentColor : .clear, lineWidth: 2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help(color.title)
         .animation(.easeOut(duration: 0.15), value: isOn)
     }

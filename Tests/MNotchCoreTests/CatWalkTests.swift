@@ -1,3 +1,6 @@
+import AppKit
+import simd
+import SwiftUI
 import CoreGraphics
 import Foundation
 import Metal
@@ -97,7 +100,7 @@ struct CatWalkTests {
         for _ in 0..<240 {
             puppet.position += 1.6 * 10 / 60
             puppet.update(radius: 10, look: .zero, advancing: 1.0 / 60)
-            mostAtOnce = max(mostAtOnce, puppet.motes.filter { $0.kind == .glitter }.count)
+            mostAtOnce = max(mostAtOnce, puppet.motes.filter { $0.kind == .light }.count)
         }
         #expect(mostAtOnce >= 2 && mostAtOnce < 12)
     }
@@ -107,8 +110,10 @@ struct CatWalkTests {
         let puppet = CatPuppet()
         puppet.engine.wear(.mikan, color: .pearl)
         let frame = puppet.engine.catFrame(pose: .standing, facing: 1, raisedPaw: nil, swing: 0, sway: 0, detail: 1)
-        #expect(frame.packed.count == 55)
-        let picture = try #require(renderer.image(of: frame, width: 124, height: 80, floor: CGPoint(x: 62, y: 74), pixelsPerRadius: 20, isArm: false, patience: 5))
+        #expect(frame.packed.count == 52)
+        let job = try #require(renderer.start(frame, width: 124, height: 80, floor: CGPoint(x: 62, y: 74), pixelsPerRadius: 20))
+        #expect(job.isReady(patience: 5) && job.isReady(patience: 0), "ready stays ready")
+        let picture = try #require(job.picture)
         let bytes = try #require(picture.dataProvider?.data as Data?)
         func coverage(_ column: Int, _ row: Int) -> UInt8 { bytes[(row * 124 + column) * 4 + 3] }
         #expect(coverage(78, 38) > 250, "the head is solid")
@@ -117,13 +122,78 @@ struct CatWalkTests {
         #expect(try abs(#require(lowestRow) - 74) <= 3, "the paws touch the floor")
     }
 
+    /// The cat moves on while its fur is drawn. What shows must be the moment of the fur, and the cat must not lose its new one.
+    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil)) func theFaceIsDrawnFromTheMomentOfItsFur() {
+        let puppet = CatPuppet()
+        puppet.isGuided = true
+        func show(_ draw: @escaping (GraphicsContext) -> Void) {
+            _ = ImageRenderer(content: Canvas { context, _ in draw(context) }.frame(width: 120, height: 100)).cgImage
+        }
+        show { puppet.draw($0, radius: 20) }
+        let drawn = puppet.debugShownHeadHeight
+        puppet.begin(.nap)
+        for _ in 0..<60 { puppet.update(radius: 20, look: .zero, advancing: 1.0 / 60) }
+        let now = puppet.debugHeadHeight
+        #expect(drawn != nil && abs((drawn ?? 0) - now) > 0.3, "the head sank for the nap")
+        show { puppet.paint($0, radius: 20, hasReflection: false) }
+        #expect(puppet.debugShownHeadHeight == drawn && puppet.debugHeadHeight == now)
+    }
+
+    @MainActor @Test func aRaisedPawStartsOnTheFloorAndItsLegNeverStretches() {
+        let engine = BotEngine()
+        func leg(_ reach: CGFloat) -> [SIMD3<Float>] {
+            Array(engine.catFrame(pose: .sitting, facing: 1, raisedPaw: SIMD3(1.9, -1.7, 0.7), swing: 0, sway: 0, detail: 1, pawReach: reach).legs[6..<9].map { SIMD3($0.x, $0.y, $0.z) })
+        }
+        var before = leg(0)
+        #expect(simd_distance(leg(0.001)[2], before[2]) < 0.01 && simd_distance(leg(0.001)[1], before[1]) < 0.01)
+        for step in 1...50 {
+            let now = leg(CGFloat(step) / 50)
+            #expect(simd_distance(now[2], before[2]) < 0.08, "no jump at \(step)")
+            #expect(simd_distance(now[2], now[0]) < 1.06, "no stretching at \(step)")
+            before = now
+        }
+    }
+
+    @MainActor @Test func autoMagicChangesByItselfAndNeverRepeats() {
+        let puppet = CatPuppet()
+        puppet.isGuided = true
+        var seen = [puppet.style]
+        for _ in 0..<(600 * 4) {
+            puppet.update(radius: 10, look: .zero, advancing: 0.25)
+            if puppet.style != seen.last { seen.append(puppet.style) }
+        }
+        #expect((6...12).contains(seen.count), "a new one every 50 to 100 seconds, got \(seen.count) in 10 minutes")
+        #expect(!seen.contains(.off) && !seen.contains(.auto))
+        puppet.magicStyle = .bubbles
+        for _ in 0..<800 { puppet.update(radius: 10, look: .zero, advancing: 0.25) }
+        #expect(puppet.style == .bubbles, "a style you pick stays")
+    }
+
+    @MainActor @Test(.disabled(if: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func clicksCastSpellsAndThreeQuickOnesCastTheFinale() {
+        let puppet = CatPuppet()
+        puppet.isGuided = true
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { puppet.update(radius: 10, look: .zero, advancing: 1.0 / 60) } }
+        var last: CatSpell?
+        for _ in 0..<12 {
+            puppet.click()
+            #expect(puppet.spells.count == 1 && puppet.spells[0].spell != last)
+            last = puppet.spells.first?.spell
+            pass(3)
+            #expect(puppet.spells.isEmpty && puppet.lift == 0, "\(String(describing: last)) ends and the cat stands again")
+        }
+        puppet.click(); puppet.click()
+        #expect(puppet.spells.count == 2)
+        puppet.click()
+        #expect(puppet.spells.count == 3)
+    }
+
     @MainActor @Test func aRestingCatNeedsFewerFramesUntilItMoves() {
         let puppet = CatPuppet()
         puppet.isGuided = true
         func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { puppet.update(radius: 10, look: .zero, advancing: 1.0 / 60) } }
         puppet.engine.nextBlink = .infinity
         pass(2)
-        #expect(puppet.restingFrameRate == 15)
+        #expect(puppet.restingFrameRate == 30)
         puppet.hop(3)
         #expect(puppet.restingFrameRate == nil, "a hop is drawn with every frame")
         puppet.engine.tweens = [:]
